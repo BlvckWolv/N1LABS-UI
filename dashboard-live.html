@@ -1,0 +1,1399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>N1LABS Live Dashboard</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #11111b;
+      font-family: 'Courier New', monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    :root {
+      --base: #1e1e2e;
+      --surface0: #313244;
+      --text: #cdd6f4;
+      --subtext0: #a6adc8;
+      --green: #a6e3a1;
+      --red: #f38ba8;
+      --yellow: #f9e2af;
+      --blue: #89b4fa;
+      --peach: #fab387;
+      --cyan: #89dceb;
+      --white: #ffffff;
+    }
+
+    .connection-bar {
+      width: 640px;
+      background-color: var(--base);
+      border-radius: 8px;
+      padding: 15px 20px;
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+
+    .connection-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background-color: var(--red);
+    }
+
+    .status-dot.connected {
+      background-color: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+
+    .btn {
+      background-color: var(--surface0);
+      color: var(--text);
+      border: none;
+      padding: 8px 16px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: 'Courier New', monospace;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+
+    .btn:hover {
+      background-color: var(--blue);
+      color: var(--base);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .display {
+      width: 640px;
+      height: 340px;
+      background-color: var(--base);
+      border-radius: 8px;
+      padding: 10px;
+      box-shadow: 0 0 30px rgba(137, 180, 250, 0.2);
+      position: relative;
+    }
+
+    .display-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      font-size: 24px;
+      line-height: 1.2;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .logo .n1 { color: var(--cyan); }
+    .logo .labs { color: var(--white); }
+    .logo {
+      transition: transform 0.2s, text-shadow 0.2s;
+    }
+    .logo:hover {
+      transform: scale(1.05);
+      text-shadow: 0 0 10px var(--cyan);
+    }
+    .date { color: var(--white); }
+    .time { color: var(--white); }
+
+    .minute-bar {
+      height: 4px;
+      background-color: var(--surface0);
+      margin-bottom: 12px;
+    }
+
+    .minute-bar-fill {
+      height: 100%;
+      background-color: var(--cyan);
+      transition: width 1s linear;
+    }
+
+    .dashboard-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .bracket { color: var(--white); }
+    .label { color: var(--white); }
+
+    .value.green { color: var(--green); }
+    .value.red { color: var(--red); }
+    .value.yellow { color: var(--yellow); }
+    .value.blue { color: var(--blue); }
+    .value.peach { color: var(--peach); }
+    .value.subtext { color: var(--subtext0); }
+    .value.cyan { color: var(--cyan); }
+
+    .status-item {
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .status-item:hover { opacity: 0.8; }
+
+    .graph-section { margin-top: 15px; }
+
+    .graph-row {
+      display: flex;
+      align-items: center;
+      margin-bottom: 2px;
+      font-size: 24px;
+    }
+
+    .graph-label { color: var(--white); white-space: nowrap; }
+
+    .graph-content {
+      display: flex;
+      flex: 1;
+    }
+
+    .graph-char {
+      flex: 1;
+      text-align: center;
+      cursor: pointer;
+      font-family: 'Courier New', monospace;
+    }
+
+    .graph-char.inactive { color: var(--surface0); }
+    .graph-char.active-wifi { color: var(--yellow); }
+    .graph-char.active-sd { color: var(--blue); }
+    .graph-char.marker { color: var(--white); }
+
+    .graph-count { margin-left: 8px; white-space: nowrap; }
+    .graph-count.yellow { color: var(--yellow); }
+    .graph-count.blue { color: var(--blue); }
+
+    .graph-labels {
+      display: flex;
+      font-size: 12px;
+      color: var(--white);
+      margin-left: 48px;
+      margin-right: 50px;
+      margin-bottom: 8px;
+    }
+
+    .graph-labels span { flex: 1; }
+    .graph-labels span:nth-child(2) { text-align: center; }
+    .graph-labels span:last-child { text-align: right; }
+
+    .lastsync {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      font-size: 24px;
+    }
+
+    .uptime {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      font-size: 24px;
+    }
+
+    .controls {
+      background-color: var(--base);
+      border-radius: 8px;
+      padding: 20px;
+      width: 640px;
+    }
+
+    .controls h3 {
+      color: var(--cyan);
+      margin-bottom: 15px;
+      font-size: 18px;
+    }
+
+    .control-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn.danger { background-color: var(--red); color: var(--base); }
+    .btn.success { background-color: var(--green); color: var(--base); }
+
+    .serial-log {
+      background-color: #0d0d14;
+      border-radius: 4px;
+      padding: 10px;
+      height: 150px;
+      overflow-y: auto;
+      font-size: 12px;
+      color: var(--subtext0);
+      margin-top: 10px;
+    }
+
+    .serial-log .cmd { color: var(--cyan); }
+    .serial-log .resp { color: var(--green); }
+    .serial-log .err { color: var(--red); }
+
+    .led {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 8px;
+    }
+    .led.green { background-color: var(--green); box-shadow: 0 0 10px var(--green); }
+    .led.blue { background-color: var(--blue); box-shadow: 0 0 10px var(--blue); }
+    .led.yellow { background-color: var(--yellow); box-shadow: 0 0 10px var(--yellow); }
+    .led.off { background-color: var(--surface0); }
+
+    .led-status {
+      display: flex;
+      align-items: center;
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    .notification {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: var(--surface0);
+      color: var(--text);
+      padding: 12px 24px;
+      border-radius: 4px;
+      display: none;
+      z-index: 1000;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Connection bar -->
+    <div class="connection-bar">
+      <div class="connection-status">
+        <div class="status-dot" id="connectionDot"></div>
+        <span id="connectionText">Disconnected</span>
+      </div>
+      <button class="btn" id="connectBtn" onclick="connectSerial()">Connect USB</button>
+      <button class="btn" id="disconnectBtn" onclick="disconnectSerial()" disabled>Disconnect</button>
+      <div class="led-status" style="margin-left: auto;">
+        <div class="led off" id="statusLed"></div>
+        <span id="ledStatus">--</span>
+      </div>
+    </div>
+
+    <!-- Display -->
+    <div class="display">
+      <div class="display-inner">
+        <div class="header">
+          <div class="logo" style="cursor: pointer;" onclick="toggleTodoScreen()"><span class="n1">N1</span><span class="labs">LABS</span></div>
+          <div class="date" id="date">--/--</div>
+          <div class="time" id="time">--:--</div>
+        </div>
+
+        <div class="minute-bar">
+          <div class="minute-bar-fill" id="minuteBar" style="width: 0%"></div>
+        </div>
+
+        <!-- Dashboard View -->
+        <div id="dashboardView">
+        <div class="dashboard-row">
+          <div class="status-item" onclick="sendCommand('CMD:SD_TOGGLE')">
+            <span class="bracket">[</span><span class="label">SD:</span>
+            <span class="value subtext" id="sdValue">--</span><span class="bracket">]</span>
+          </div>
+          <div class="status-item" onclick="sendCommand('CMD:WIFI_SYNC')">
+            <span class="bracket">[</span><span class="label">WIFI:</span>
+            <span class="value subtext" id="wifiValue">--</span><span class="bracket">]</span>
+          </div>
+        </div>
+
+        <div class="dashboard-row">
+          <div class="status-item" onclick="sendCommand('CMD:M4_PING')">
+            <span class="bracket">[</span><span class="label">M4:</span>
+            <span class="value subtext" id="m4Value">--</span><span class="bracket">]</span>
+          </div>
+          <div class="status-item">
+            <span class="bracket">[</span><span class="label">TEMP:</span>
+            <span class="value subtext" id="tempValue">--</span><span class="bracket">]</span>
+          </div>
+        </div>
+
+        <div class="dashboard-row">
+          <div class="status-item">
+            <span class="bracket">[</span><span class="label">IP:</span>
+            <span class="value subtext" id="ipValue">--</span><span class="bracket">]</span>
+          </div>
+          <div class="status-item" onclick="sendCommand('CMD:LOG_WRITE')">
+            <span class="bracket">[</span><span class="label">LOG:</span>
+            <span class="value subtext" id="logValue">--</span><span class="bracket">]</span>
+          </div>
+        </div>
+
+        <div class="graph-section">
+          <div class="graph-row">
+            <span class="graph-label">[WS:</span>
+            <div class="graph-content" id="wifiGraph"></div>
+            <span class="graph-label">]</span>
+            <span class="graph-count yellow" id="wifiCount">x0</span>
+          </div>
+          <div class="graph-labels">
+            <span>0</span>
+            <span>30</span>
+            <span>60m</span>
+          </div>
+
+          <div class="graph-row">
+            <span class="graph-label">[SD:</span>
+            <div class="graph-content" id="sdGraph"></div>
+            <span class="graph-label">]</span>
+            <span class="graph-count blue" id="sdCount">x0</span>
+          </div>
+          <div class="graph-labels">
+            <span>0</span>
+            <span>30</span>
+            <span>60m</span>
+          </div>
+        </div>
+
+        <div class="lastsync">
+          <span class="bracket">[</span><span class="label">SYNC:</span>
+          <span class="value green" id="lastsync">--</span><span class="bracket">]</span>
+        </div>
+
+        <div class="uptime">
+          <span class="bracket">[</span><span class="label">UP:</span>
+          <span class="value cyan" id="uptime">--</span><span class="bracket">]</span>
+        </div>
+        </div><!-- End dashboardView -->
+
+        <!-- Menu View - Sleek Rolling Carousel -->
+        <div id="menuView" style="display: none; padding: 20px;">
+          <div id="menuCarousel" style="text-align: center; position: relative; height: 220px; overflow: hidden; display: flex; flex-direction: column; justify-content: center;">
+            <!-- Previous item (above) -->
+            <div class="menu-item-prev" id="menuPrev" style="opacity: 0.3; transform: scale(0.8) translateY(-10px); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); font-size: 18px; color: var(--surface0); margin-bottom: 15px;"></div>
+            <!-- Current selected item -->
+            <div class="menu-item-current" id="menuCurrent" style="background: var(--surface0); border-radius: 8px; padding: 16px 30px; margin: 0 40px; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 12px;">
+              <span style="color: var(--cyan); font-size: 24px;">></span>
+              <span id="menuCurrentText" style="color: var(--white); font-size: 24px;"></span>
+            </div>
+            <!-- Next item (below) -->
+            <div class="menu-item-next" id="menuNext" style="opacity: 0.3; transform: scale(0.8) translateY(10px); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); font-size: 18px; color: var(--surface0); margin-top: 15px;"></div>
+          </div>
+          <!-- Scroll indicators -->
+          <div style="display: flex; justify-content: center; gap: 8px; margin-top: 10px;">
+            <div class="menu-dot" id="menuDot0" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.3s;"></div>
+            <div class="menu-dot" id="menuDot1" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.3s;"></div>
+            <div class="menu-dot" id="menuDot2" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.3s;"></div>
+            <div class="menu-dot" id="menuDot3" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.3s;"></div>
+          </div>
+        </div>
+
+        <!-- Todo View (hidden by default) -->
+        <div id="todoView" style="display: none; padding: 10px;">
+          <div style="color: var(--white); font-size: 20px; margin-bottom: 10px;">[To Do]</div>
+          <div id="todoList" style="font-size: 18px;">
+            <!-- Todos will be rendered here -->
+          </div>
+        </div>
+
+        <!-- System View - Matches physical screen exactly -->
+        <div id="systemView" style="display: none; padding: 5px; font-size: 20px;">
+          <!-- Row 1: SD and WIFI -->
+          <div class="dashboard-row">
+            <div>
+              <span class="bracket">[</span><span class="label">SD:</span>
+              <span class="value green" id="sysSD">--</span><span class="bracket">]</span>
+            </div>
+            <div>
+              <span class="bracket">[</span><span class="label">WIFI:</span>
+              <span class="value green" id="sysWiFi">--</span><span class="bracket">]</span>
+            </div>
+          </div>
+          <!-- Row 2: M4 and TEMP -->
+          <div class="dashboard-row">
+            <div>
+              <span class="bracket">[</span><span class="label">M4:</span>
+              <span class="value green" id="sysM4">--</span><span class="bracket">]</span>
+            </div>
+            <div>
+              <span class="bracket">[</span><span class="label">TEMP:</span>
+              <span class="value peach" id="sysTemp">--</span><span class="bracket">]</span>
+            </div>
+          </div>
+          <!-- Row 3: IP and LOG -->
+          <div class="dashboard-row">
+            <div>
+              <span class="bracket">[</span><span class="label">IP:</span>
+              <span class="value green" id="sysIP">--</span><span class="bracket">]</span>
+            </div>
+            <div>
+              <span class="bracket">[</span><span class="label">LOG:</span>
+              <span class="value green" id="sysLog">--</span><span class="bracket">]</span>
+            </div>
+          </div>
+          <!-- Graphs Section -->
+          <div class="graph-section">
+            <div class="graph-row">
+              <span class="graph-label">[WS:</span>
+              <div class="graph-content" id="sysWifiGraph"></div>
+              <span class="graph-label">]</span>
+              <span class="graph-count yellow" id="sysWifiCount">x0</span>
+            </div>
+            <div class="graph-labels">
+              <span>0</span>
+              <span>30</span>
+              <span>60m</span>
+            </div>
+            <div class="graph-row">
+              <span class="graph-label">[SD:</span>
+              <div class="graph-content" id="sysSdGraph"></div>
+              <span class="graph-label">]</span>
+              <span class="graph-count blue" id="sysSdCount">x0</span>
+            </div>
+            <div class="graph-labels">
+              <span>0</span>
+              <span>30</span>
+              <span>60m</span>
+            </div>
+          </div>
+          <!-- Bottom: Sync and Uptime -->
+          <div style="display: flex; justify-content: space-between; position: absolute; bottom: 10px; left: 10px; right: 10px;">
+            <div>
+              <span class="bracket">[</span><span class="label">SYNC:</span>
+              <span class="value green" id="sysLastSync">--</span><span class="bracket">]</span>
+            </div>
+            <div>
+              <span class="bracket">[</span><span class="label">UP:</span>
+              <span class="value cyan" id="sysUptime">--</span><span class="bracket">]</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bills View (placeholder) -->
+        <div id="billsView" style="display: none; padding: 10px;">
+          <div style="color: var(--white); font-size: 20px; margin-bottom: 10px;">[Bills]</div>
+          <div style="color: var(--subtext0);">Coming soon...</div>
+        </div>
+
+        <!-- Settings View (placeholder) -->
+        <div id="settingsView" style="display: none; padding: 10px;">
+          <div style="color: var(--white); font-size: 20px; margin-bottom: 10px;">[Settings]</div>
+          <div style="color: var(--subtext0);">Coming soon...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Todo Controls (shown when in todo view) -->
+    <div class="controls" id="todoControls" style="display: none;">
+      <h3>Todo List</h3>
+      <div class="control-row" style="align-items: center;">
+        <input type="text" id="newTodoInput" placeholder="Todo text..."
+          style="flex: 2; background: var(--base); color: var(--text); border: 1px solid var(--surface0); padding: 8px 12px; border-radius: 4px; font-family: 'Courier New', monospace;">
+        <input type="text" id="newTodoDue" placeholder="M/D" maxlength="5"
+          style="width: 60px; background: var(--base); color: var(--text); border: 1px solid var(--surface0); padding: 8px; border-radius: 4px; font-family: 'Courier New', monospace; text-align: center;">
+        <select id="newTodoPriority" style="background: var(--base); color: var(--text); border: 1px solid var(--surface0); padding: 8px; border-radius: 4px;">
+          <option value="0">-</option>
+          <option value="1">🟢</option>
+          <option value="2">🟠</option>
+          <option value="3">🔴</option>
+        </select>
+        <button class="btn success" onclick="addNewTodo()">Add</button>
+      </div>
+      <div id="todoControlsList" style="margin-top: 10px; max-height: 200px; overflow-y: auto;">
+        <!-- Todo items with toggle/delete buttons -->
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls" id="mainControls">
+      <h3>Live Controls</h3>
+
+      <div class="control-row">
+        <button class="btn" onclick="sendCommand('CMD:WIFI_SYNC')">Sync WiFi</button>
+        <button class="btn" onclick="sendCommand('CMD:LOG_WRITE')">Write Log</button>
+        <button class="btn" onclick="sendCommand('CMD:M4_PING')">Ping M4</button>
+        <button class="btn" onclick="sendCommand('CMD:STATUS')">Get Status</button>
+      </div>
+
+      <div class="control-row">
+        <button class="btn" onclick="sendCommand('CMD:LED_GREEN')">LED Green</button>
+        <button class="btn" onclick="sendCommand('CMD:LED_BLUE')">LED Blue</button>
+        <button class="btn" onclick="sendCommand('CMD:LED_YELLOW')">LED Yellow</button>
+        <button class="btn danger" onclick="sendCommand('CMD:GRAPH_RESET')">Reset Graphs</button>
+        <button class="btn danger" onclick="confirmReboot()">Reboot Device</button>
+      </div>
+
+      <div class="stats-panel" style="margin-top: 15px; padding: 10px; background-color: var(--surface0); border-radius: 4px;">
+        <div style="color: var(--cyan); margin-bottom: 8px; font-size: 14px;">Statistics</div>
+        <table style="width: 100%; color: var(--text); font-size: 13px; border-collapse: collapse;">
+          <tr style="border-bottom: 1px solid var(--base);">
+            <th style="text-align: left; padding: 4px 8px;"></th>
+            <th style="text-align: right; padding: 4px 8px; color: var(--yellow);">Syncs</th>
+            <th style="text-align: right; padding: 4px 8px; color: var(--blue);">Writes</th>
+            <th style="text-align: right; padding: 4px 8px; color: var(--red);">Errors</th>
+            <th style="text-align: right; padding: 4px 8px; color: var(--peach);">Temp</th>
+          </tr>
+          <tr>
+            <td style="padding: 4px 8px;">Today</td>
+            <td id="dailySyncs" style="text-align: right; padding: 4px 8px; color: var(--yellow);">0</td>
+            <td id="dailyWrites" style="text-align: right; padding: 4px 8px; color: var(--blue);">0</td>
+            <td id="dailyErrors" style="text-align: right; padding: 4px 8px; color: var(--green);">0</td>
+            <td id="dailyTemp" style="text-align: right; padding: 4px 8px; color: var(--peach);">--</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 8px;">Week</td>
+            <td id="weeklySyncs" style="text-align: right; padding: 4px 8px; color: var(--yellow);">0</td>
+            <td id="weeklyWrites" style="text-align: right; padding: 4px 8px; color: var(--blue);">0</td>
+            <td id="weeklyErrors" style="text-align: right; padding: 4px 8px; color: var(--green);">0</td>
+            <td style="text-align: right; padding: 4px 8px;">-</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 8px;">Month</td>
+            <td id="monthlySyncs" style="text-align: right; padding: 4px 8px; color: var(--yellow);">0</td>
+            <td id="monthlyWrites" style="text-align: right; padding: 4px 8px; color: var(--blue);">0</td>
+            <td id="monthlyErrors" style="text-align: right; padding: 4px 8px; color: var(--green);">0</td>
+            <td style="text-align: right; padding: 4px 8px;">-</td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- Configuration Panel -->
+      <div class="config-panel" style="margin-top: 15px; padding: 10px; background-color: var(--surface0); border-radius: 4px;">
+        <div style="color: var(--cyan); margin-bottom: 8px; font-size: 14px;">Configuration</div>
+        <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap; color: var(--text); font-size: 14px;">
+          <label>
+            Sync Interval:
+            <select id="syncInterval" onchange="setInterval(this.value)" style="background: var(--base); color: var(--text); border: 1px solid var(--surface0); padding: 4px; border-radius: 4px;">
+              <option value="1">1 min</option>
+              <option value="5">5 min</option>
+              <option value="10">10 min</option>
+              <option value="15" selected>15 min</option>
+              <option value="30">30 min</option>
+              <option value="60">60 min</option>
+            </select>
+          </label>
+          <label>
+            Timezone:
+            <select id="timezone" onchange="setTimezone(this.value)" style="background: var(--base); color: var(--text); border: 1px solid var(--surface0); padding: 4px; border-radius: 4px;">
+              <option value="-12">UTC-12</option>
+              <option value="-11">UTC-11</option>
+              <option value="-10">UTC-10</option>
+              <option value="-9">UTC-9</option>
+              <option value="-8">UTC-8 (PST)</option>
+              <option value="-7">UTC-7 (MST)</option>
+              <option value="-6" selected>UTC-6 (CST)</option>
+              <option value="-5">UTC-5 (EST)</option>
+              <option value="-4">UTC-4</option>
+              <option value="-3">UTC-3</option>
+              <option value="-2">UTC-2</option>
+              <option value="-1">UTC-1</option>
+              <option value="0">UTC+0</option>
+              <option value="1">UTC+1</option>
+              <option value="2">UTC+2</option>
+              <option value="3">UTC+3</option>
+              <option value="4">UTC+4</option>
+              <option value="5">UTC+5</option>
+              <option value="6">UTC+6</option>
+              <option value="7">UTC+7</option>
+              <option value="8">UTC+8</option>
+              <option value="9">UTC+9</option>
+              <option value="10">UTC+10</option>
+              <option value="11">UTC+11</option>
+              <option value="12">UTC+12</option>
+            </select>
+          </label>
+          <label style="display: flex; align-items: center; gap: 5px;">
+            <input type="checkbox" id="dstEnabled" checked onchange="setDst(this.checked)" style="width: 16px; height: 16px;">
+            DST
+          </label>
+          <button class="btn" onclick="sendCommand('CMD:GET_CONFIG')" style="padding: 4px 8px; font-size: 12px;">Refresh</button>
+        </div>
+      </div>
+
+      <!-- Log Viewer -->
+      <div class="log-viewer" style="margin-top: 15px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <span style="color: var(--cyan); font-size: 14px;">System Log</span>
+          <button class="btn" onclick="sendCommand('CMD:READ_LOG')" style="padding: 4px 8px; font-size: 12px;">Load Log from SD</button>
+        </div>
+        <div id="logViewer" style="background-color: #0d0d14; border-radius: 4px; padding: 10px; height: 200px; overflow-y: auto; font-size: 11px; color: var(--subtext0); font-family: 'Courier New', monospace; display: none;">
+        </div>
+      </div>
+
+      <div class="serial-log" id="serialLog">
+        <div>Serial log will appear here when connected...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notification" id="notification"></div>
+
+  <script>
+    let port = null;
+    let reader = null;
+    let writer = null;
+    let readLoop = null;
+
+    // Check for Web Serial API support
+    if (!('serial' in navigator)) {
+      document.getElementById('connectionText').textContent = 'Web Serial not supported';
+      document.getElementById('connectBtn').disabled = true;
+      log('Web Serial API not supported. Use Chrome/Edge.', 'err');
+    }
+
+    async function connectSerial() {
+      try {
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+
+        const textDecoder = new TextDecoderStream();
+        const textEncoder = new TextEncoderStream();
+
+        port.readable.pipeTo(textDecoder.writable);
+        textEncoder.readable.pipeTo(port.writable);
+
+        reader = textDecoder.readable.getReader();
+        writer = textEncoder.writable.getWriter();
+
+        document.getElementById('connectionDot').classList.add('connected');
+        document.getElementById('connectionText').textContent = 'Connected';
+        document.getElementById('connectBtn').disabled = true;
+        document.getElementById('disconnectBtn').disabled = false;
+
+        log('Connected to Portenta H7', 'resp');
+        notify('Connected to Portenta H7');
+
+        // Start reading
+        readLoop = readSerialLoop();
+
+        // Request initial status and config
+        setTimeout(() => {
+          sendCommand('CMD:STATUS');
+          sendCommand('CMD:GET_CONFIG');
+        }, 500);
+
+        // Poll for status every second to match physical display
+        setInterval(() => {
+          if (port && port.readable) {
+            sendCommand('CMD:STATUS');
+          }
+        }, 1000);
+
+      } catch (error) {
+        log('Connection failed: ' + error.message, 'err');
+        notify('Connection failed');
+      }
+    }
+
+    async function disconnectSerial() {
+      if (reader) {
+        await reader.cancel();
+        reader = null;
+      }
+      if (writer) {
+        await writer.close();
+        writer = null;
+      }
+      if (port) {
+        await port.close();
+        port = null;
+      }
+
+      document.getElementById('connectionDot').classList.remove('connected');
+      document.getElementById('connectionText').textContent = 'Disconnected';
+      document.getElementById('connectBtn').disabled = false;
+      document.getElementById('disconnectBtn').disabled = true;
+
+      log('Disconnected', 'err');
+    }
+
+    async function readSerialLoop() {
+      let buffer = '';
+
+      while (port && port.readable) {
+        try {
+          const { value, done } = await reader.read();
+          if (done) break;
+
+          buffer += value;
+
+          // Process complete lines
+          const lines = buffer.split('\n');
+          buffer = lines.pop(); // Keep incomplete line in buffer
+
+          for (const line of lines) {
+            processSerialLine(line.trim());
+          }
+        } catch (error) {
+          if (error.name !== 'NetworkError') {
+            log('Read error: ' + error.message, 'err');
+          }
+          break;
+        }
+      }
+    }
+
+    async function sendCommand(cmd) {
+      if (!writer) {
+        notify('Not connected');
+        return;
+      }
+
+      try {
+        await writer.write(cmd + '\n');
+        log('> ' + cmd, 'cmd');
+      } catch (error) {
+        log('Send error: ' + error.message, 'err');
+      }
+    }
+
+    function processSerialLine(line) {
+      if (!line) return;
+
+      // Log all serial output
+      log(line, 'resp');
+
+      // Parse status responses
+      // Format: STATUS:TIME=10:30PM,DATE=2/2,SD=2G/8G,WIFI=ON,M4=OK,TEMP=35C,IP=0.105,LOG=x3,UP=1h30m,WS=x2,SDWR=x1
+      if (line.startsWith('STATUS:')) {
+        const data = line.substring(7);
+        const parts = data.split(',');
+        const status = {};
+
+        parts.forEach(part => {
+          const [key, value] = part.split('=');
+          if (key && value) status[key] = value;
+        });
+
+        updateDisplay(status);
+      }
+
+      // Parse graph data
+      // Format: GRAPH:WS=--#------------,SD=------------------
+      if (line.startsWith('GRAPH:')) {
+        const data = line.substring(6);
+        const parts = data.split(',');
+
+        parts.forEach(part => {
+          const [key, value] = part.split('=');
+          if (key === 'WS') renderGraph('wifi', value);
+          if (key === 'SD') renderGraph('sd', value);
+        });
+      }
+
+      // LED status
+      if (line.startsWith('LED:')) {
+        const color = line.substring(4);
+        setLed(color);
+      }
+
+      // Notifications
+      if (line.startsWith('NOTIFY:')) {
+        notify(line.substring(7));
+      }
+
+      // Configuration response
+      if (line.startsWith('CONFIG:')) {
+        const data = line.substring(7);
+        const parts = data.split(',');
+        const config = {};
+        parts.forEach(part => {
+          const [key, value] = part.split('=');
+          if (key && value) config[key] = value;
+        });
+        updateConfigUI(config);
+      }
+
+      // Log data
+      if (line.startsWith('LOG:')) {
+        handleLogLine(line);
+      }
+
+      // Todo data
+      if (line.startsWith('TODO') || collectingTodos) {
+        handleTodoLine(line);
+      }
+    }
+
+    function updateDisplay(status) {
+      if (status.TIME) document.getElementById('time').textContent = status.TIME;
+      if (status.DATE) document.getElementById('date').textContent = status.DATE;
+
+      if (status.SD) {
+        const el = document.getElementById('sdValue');
+        el.textContent = status.SD;
+        el.className = 'value ' + (status.SD === 'NONE' ? 'subtext' : 'green');
+      }
+
+      if (status.WIFI) {
+        const el = document.getElementById('wifiValue');
+        el.textContent = status.WIFI;
+        el.className = 'value ' + (status.WIFI === 'SYNC' ? 'yellow' : status.WIFI === 'ON' ? 'green' : 'subtext');
+      }
+
+      if (status.M4) {
+        const el = document.getElementById('m4Value');
+        el.textContent = status.M4;
+        // Check if starts with "OK" (could be "OK x5")
+        el.className = 'value ' + (status.M4.startsWith('OK') ? 'green' : 'red');
+      }
+
+      if (status.TEMP) {
+        document.getElementById('tempValue').textContent = status.TEMP;
+        document.getElementById('tempValue').className = 'value peach';
+      }
+
+      if (status.IP) {
+        const el = document.getElementById('ipValue');
+        el.textContent = status.IP;
+        el.className = 'value ' + (status.IP === '-.--' ? 'subtext' : 'green');
+      }
+
+      if (status.LOG) {
+        document.getElementById('logValue').textContent = status.LOG;
+        document.getElementById('logValue').className = 'value green';
+      }
+
+      if (status.UP) {
+        document.getElementById('uptime').textContent = status.UP;
+      }
+
+      if (status.LSYNC) {
+        const el = document.getElementById('lastsync');
+        el.textContent = status.LSYNC;
+        el.className = 'value ' + (status.LSYNC === '--' ? 'subtext' : 'green');
+      }
+
+      if (status.WS) {
+        document.getElementById('wifiCount').textContent = status.WS;
+      }
+
+      if (status.SDWR) {
+        document.getElementById('sdCount').textContent = status.SDWR;
+      }
+
+      if (status.MIN) {
+        const progress = (parseInt(status.MIN) / 60) * 100;
+        document.getElementById('minuteBar').style.width = progress + '%';
+      }
+
+      // Daily stats
+      if (status.DSYNC) {
+        document.getElementById('dailySyncs').textContent = status.DSYNC;
+      }
+      if (status.DWRITES) {
+        document.getElementById('dailyWrites').textContent = status.DWRITES;
+      }
+      if (status.DERR) {
+        const el = document.getElementById('dailyErrors');
+        el.textContent = status.DERR;
+        el.style.color = parseInt(status.DERR) > 0 ? 'var(--red)' : 'var(--green)';
+      }
+      if (status.DTEMP) {
+        document.getElementById('dailyTemp').textContent = status.DTEMP;
+      }
+
+      // Weekly stats
+      if (status.WSYNC) {
+        document.getElementById('weeklySyncs').textContent = status.WSYNC;
+      }
+      if (status.WWRITES) {
+        document.getElementById('weeklyWrites').textContent = status.WWRITES;
+      }
+      if (status.WERR) {
+        const el = document.getElementById('weeklyErrors');
+        el.textContent = status.WERR;
+        el.style.color = parseInt(status.WERR) > 0 ? 'var(--red)' : 'var(--green)';
+      }
+
+      // Monthly stats
+      if (status.MSYNC) {
+        document.getElementById('monthlySyncs').textContent = status.MSYNC;
+      }
+      if (status.MWRITES) {
+        document.getElementById('monthlyWrites').textContent = status.MWRITES;
+      }
+      if (status.MERR) {
+        const el = document.getElementById('monthlyErrors');
+        el.textContent = status.MERR;
+        el.style.color = parseInt(status.MERR) > 0 ? 'var(--red)' : 'var(--green)';
+      }
+    }
+
+    function renderGraph(type, graphStr) {
+      const container = document.getElementById(type === 'wifi' ? 'wifiGraph' : 'sdGraph');
+      let html = '';
+
+      for (let i = 0; i < graphStr.length; i++) {
+        const char = graphStr[i];
+        let className = 'graph-char ';
+
+        if (char === '#') {
+          className += type === 'wifi' ? 'active-wifi' : 'active-sd';
+        } else if (char === '|') {
+          className += 'marker';
+        } else {
+          className += 'inactive';
+        }
+
+        html += `<span class="${className}">${char === '|' ? '-' : char}</span>`;
+      }
+
+      container.innerHTML = html;
+    }
+
+    function setLed(color) {
+      const led = document.getElementById('statusLed');
+      led.className = 'led ' + (color === 'OFF' ? 'off' : color.toLowerCase());
+
+      const statusText = {
+        'GREEN': 'Running',
+        'BLUE': 'Writing SD',
+        'YELLOW': 'WiFi Sync',
+        'OFF': '--'
+      };
+      document.getElementById('ledStatus').textContent = statusText[color] || color;
+    }
+
+    function log(message, type = '') {
+      const logEl = document.getElementById('serialLog');
+      const line = document.createElement('div');
+      line.className = type;
+      line.textContent = message;
+      logEl.appendChild(line);
+      logEl.scrollTop = logEl.scrollHeight;
+
+      // Keep only last 100 lines
+      while (logEl.children.length > 100) {
+        logEl.removeChild(logEl.firstChild);
+      }
+    }
+
+    function notify(message) {
+      const el = document.getElementById('notification');
+      el.textContent = message;
+      el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 2000);
+    }
+
+    function confirmReboot() {
+      if (confirm('Are you sure you want to reboot the device? This will disconnect the USB connection.')) {
+        sendCommand('CMD:REBOOT');
+        notify('Reboot command sent...');
+        // The device will disconnect, so update UI
+        setTimeout(() => {
+          document.getElementById('connectionDot').classList.remove('connected');
+          document.getElementById('connectionText').textContent = 'Device rebooting...';
+        }, 1000);
+      }
+    }
+
+    // Configuration functions
+    function setInterval(minutes) {
+      sendCommand('CMD:SET_INTERVAL=' + minutes);
+    }
+
+    function setTimezone(tz) {
+      sendCommand('CMD:SET_TIMEZONE=' + tz);
+    }
+
+    function setDst(enabled) {
+      sendCommand(enabled ? 'CMD:DST_ON' : 'CMD:DST_OFF');
+    }
+
+    function updateConfigUI(config) {
+      if (config.INTERVAL) {
+        document.getElementById('syncInterval').value = config.INTERVAL;
+      }
+      if (config.TIMEZONE) {
+        document.getElementById('timezone').value = config.TIMEZONE;
+      }
+      if (config.DST) {
+        document.getElementById('dstEnabled').checked = (config.DST === 'ON');
+      }
+    }
+
+    // Log viewer
+    let logBuffer = [];
+    let collectingLog = false;
+
+    function handleLogLine(line) {
+      if (line === 'LOG:START') {
+        collectingLog = true;
+        logBuffer = [];
+        return;
+      }
+      if (line === 'LOG:END') {
+        collectingLog = false;
+        displayLog();
+        return;
+      }
+      if (collectingLog && line.startsWith('LOG:')) {
+        logBuffer.push(line.substring(4));
+      }
+    }
+
+    function displayLog() {
+      const viewer = document.getElementById('logViewer');
+      viewer.style.display = 'block';
+      viewer.innerHTML = logBuffer.map(line => {
+        let color = 'var(--subtext0)';
+        if (line.includes('ERROR') || line.includes('FAILED')) color = 'var(--red)';
+        else if (line.includes('OK') || line.includes('success')) color = 'var(--green)';
+        else if (line.includes('SYNC') || line.includes('WiFi')) color = 'var(--yellow)';
+        else if (line.includes('===')) color = 'var(--cyan)';
+        return `<div style="color: ${color}">${line}</div>`;
+      }).join('');
+      viewer.scrollTop = viewer.scrollHeight;
+      notify('Log loaded (' + logBuffer.length + ' lines)');
+    }
+
+    // === MENU & NAVIGATION ===
+    let currentView = 'dashboard';  // dashboard, menu, todo, bills, stats, settings
+    let menuSelection = 0;
+    const menuItems = ['To Do', 'Bills', 'System', 'Settings'];
+
+    function hideAllViews() {
+      document.getElementById('dashboardView').style.display = 'none';
+      document.getElementById('menuView').style.display = 'none';
+      document.getElementById('todoView').style.display = 'none';
+      document.getElementById('systemView').style.display = 'none';
+      document.getElementById('billsView').style.display = 'none';
+      document.getElementById('settingsView').style.display = 'none';
+      document.getElementById('todoControls').style.display = 'none';
+      document.getElementById('mainControls').style.display = 'none';
+    }
+
+    function showView(view) {
+      hideAllViews();
+      currentView = view;
+
+      switch (view) {
+        case 'dashboard':
+          document.getElementById('dashboardView').style.display = 'block';
+          document.getElementById('mainControls').style.display = 'block';
+          sendCommand('CMD:SHOW_DASHBOARD');
+          break;
+        case 'menu':
+          document.getElementById('menuView').style.display = 'block';
+          sendCommand('CMD:SHOW_MENU');
+          updateMenuDisplay();
+          break;
+        case 'todo':
+          document.getElementById('todoView').style.display = 'block';
+          document.getElementById('todoControls').style.display = 'block';
+          sendCommand('CMD:SHOW_TODO');
+          sendCommand('CMD:GET_TODOS');
+          break;
+        case 'system':
+          // System shows the same dashboard view (with graphs, sync, uptime)
+          document.getElementById('dashboardView').style.display = 'block';
+          document.getElementById('mainControls').style.display = 'block';
+          sendCommand('CMD:SHOW_DASHBOARD');
+          break;
+        case 'bills':
+          document.getElementById('billsView').style.display = 'block';
+          sendCommand('CMD:MENU_GOTO=1');
+          break;
+        case 'settings':
+          document.getElementById('settingsView').style.display = 'block';
+          sendCommand('CMD:MENU_GOTO=3');
+          break;
+      }
+    }
+
+    function toggleTodoScreen() {
+      // N1LABS click now goes to menu instead of directly to todo
+      if (currentView === 'dashboard') {
+        showView('menu');
+      } else {
+        showView('dashboard');
+      }
+    }
+
+    function updateMenuDisplay() {
+      // Calculate prev and next indices with wrap
+      const prevIdx = (menuSelection - 1 + menuItems.length) % menuItems.length;
+      const nextIdx = (menuSelection + 1) % menuItems.length;
+
+      // Update prev/current/next items with smooth transitions
+      const prevEl = document.getElementById('menuPrev');
+      const currentEl = document.getElementById('menuCurrentText');
+      const nextEl = document.getElementById('menuNext');
+      const currentContainer = document.getElementById('menuCurrent');
+
+      // Animate the text change
+      prevEl.textContent = menuItems[prevIdx];
+      currentEl.textContent = menuItems[menuSelection];
+      nextEl.textContent = menuItems[nextIdx];
+
+      // Update dots
+      for (let i = 0; i < menuItems.length; i++) {
+        const dot = document.getElementById('menuDot' + i);
+        if (dot) {
+          dot.style.background = i === menuSelection ? 'var(--cyan)' : 'var(--surface0)';
+          dot.style.transform = i === menuSelection ? 'scale(1.3)' : 'scale(1)';
+        }
+      }
+
+      // Click handlers
+      prevEl.onclick = () => {
+        menuSelection = prevIdx;
+        animateMenuScroll('up');
+        sendCommand('CMD:MENU_UP');
+      };
+
+      nextEl.onclick = () => {
+        menuSelection = nextIdx;
+        animateMenuScroll('down');
+        sendCommand('CMD:MENU_DOWN');
+      };
+
+      currentContainer.onclick = () => {
+        selectMenuItem(menuSelection);
+      };
+    }
+
+    function animateMenuScroll(direction) {
+      const prevEl = document.getElementById('menuPrev');
+      const currentEl = document.getElementById('menuCurrent');
+      const nextEl = document.getElementById('menuNext');
+
+      // Brief animation effect
+      if (direction === 'up') {
+        prevEl.style.transform = 'scale(0.9) translateY(0px)';
+        currentEl.style.transform = 'scale(1.02)';
+        nextEl.style.transform = 'scale(0.7) translateY(20px)';
+      } else {
+        prevEl.style.transform = 'scale(0.7) translateY(-20px)';
+        currentEl.style.transform = 'scale(1.02)';
+        nextEl.style.transform = 'scale(0.9) translateY(0px)';
+      }
+
+      // Reset and update after animation
+      setTimeout(() => {
+        prevEl.style.transform = 'scale(0.8) translateY(-10px)';
+        currentEl.style.transform = 'scale(1)';
+        nextEl.style.transform = 'scale(0.8) translateY(10px)';
+        updateMenuDisplay();
+      }, 150);
+    }
+
+    function selectMenuItem(index) {
+      menuSelection = index;
+      // Go to selected screen
+      switch (index) {
+        case 0: showView('todo'); break;
+        case 1: showView('bills'); break;
+        case 2: showView('system'); break;
+        case 3: showView('settings'); break;
+      }
+    }
+
+    function updateSystemDisplay() {
+      // Copy system status from dashboard - exact match to physical screen
+      const sdVal = document.getElementById('sdValue').textContent;
+      const wifiVal = document.getElementById('wifiValue').textContent;
+      const m4Val = document.getElementById('m4Value').textContent;
+      const tempVal = document.getElementById('tempValue').textContent;
+      const ipVal = document.getElementById('ipValue').textContent;
+      const logVal = document.getElementById('logValue').textContent;
+      const uptimeVal = document.getElementById('uptime').textContent;
+      const syncVal = document.getElementById('lastsync').textContent;
+      const wifiCount = document.getElementById('wifiCount').textContent;
+      const sdCount = document.getElementById('sdCount').textContent;
+
+      // System status
+      document.getElementById('sysSD').textContent = sdVal;
+      document.getElementById('sysSD').className = 'value ' + (sdVal === 'NONE' ? 'subtext' : 'green');
+
+      document.getElementById('sysWiFi').textContent = wifiVal;
+      document.getElementById('sysWiFi').className = 'value ' + (wifiVal === 'OFF' ? 'subtext' : (wifiVal === 'SYNC' ? 'yellow' : 'green'));
+
+      document.getElementById('sysM4').textContent = m4Val;
+      document.getElementById('sysM4').className = 'value ' + (m4Val.startsWith('OK') ? 'green' : 'red');
+
+      document.getElementById('sysTemp').textContent = tempVal;
+
+      document.getElementById('sysIP').textContent = ipVal;
+      document.getElementById('sysIP').className = 'value ' + (ipVal === '-.--' ? 'subtext' : 'green');
+
+      document.getElementById('sysLog').textContent = logVal;
+
+      document.getElementById('sysUptime').textContent = uptimeVal;
+      document.getElementById('sysLastSync').textContent = syncVal;
+      document.getElementById('sysLastSync').className = 'value ' + (syncVal === '--' ? 'subtext' : 'green');
+
+      // Copy graphs from dashboard
+      document.getElementById('sysWifiGraph').innerHTML = document.getElementById('wifiGraph').innerHTML;
+      document.getElementById('sysSdGraph').innerHTML = document.getElementById('sdGraph').innerHTML;
+      document.getElementById('sysWifiCount').textContent = wifiCount;
+      document.getElementById('sysSdCount').textContent = sdCount;
+    }
+
+    // === TODO LIST ===
+    let todoItems = [];
+    let collectingTodos = false;
+    let inTodoView = false;
+
+    function handleTodoLine(line) {
+      if (line === 'TODOS:START') {
+        collectingTodos = true;
+        todoItems = [];
+        return true;
+      }
+      if (line === 'TODOS:END') {
+        collectingTodos = false;
+        renderTodos();
+        return true;
+      }
+      if (collectingTodos && line.startsWith('TODO:')) {
+        // Format: TODO:index|completed|month|day|priority|text
+        const parts = line.substring(5).split('|');
+        if (parts.length >= 6) {
+          todoItems.push({
+            index: parseInt(parts[0]),
+            completed: parts[1] === '1',
+            dueMonth: parseInt(parts[2]),
+            dueDay: parseInt(parts[3]),
+            priority: parseInt(parts[4]),
+            text: parts.slice(5).join('|')  // In case text has |
+          });
+        }
+        return true;
+      }
+      return false;
+    }
+
+    function getPriorityColor(priority) {
+      if (priority === 1) return 'var(--green)';
+      if (priority === 2) return 'var(--peach)';
+      if (priority === 3) return 'var(--red)';
+      return 'var(--subtext0)';
+    }
+
+    function getPriorityBox(priority) {
+      if (priority > 0) {
+        return `<span style="display: inline-block; width: 10px; height: 10px; background: ${getPriorityColor(priority)}; margin-left: 6px;"></span>`;
+      }
+      return '';
+    }
+
+    function getPriorityEmoji(priority) {
+      if (priority === 1) return '🟢';
+      if (priority === 2) return '🟠';
+      if (priority === 3) return '🔴';
+      return '';
+    }
+
+    function renderTodos() {
+      // Render in display area
+      const todoList = document.getElementById('todoList');
+      if (todoItems.length === 0) {
+        todoList.innerHTML = '<div style="color: var(--subtext0);">No todos yet!</div>';
+      } else {
+        todoList.innerHTML = todoItems.map(todo => {
+          const checkbox = todo.completed ? '[X]' : '[ ]';
+          const textStyle = todo.completed ?
+            'color: var(--subtext0); text-decoration: line-through;' :
+            'color: var(--white);';
+          const dateStr = (todo.dueMonth > 0 && todo.dueDay > 0) ?
+            `<span style="color: var(--subtext0);">[${todo.dueMonth}/${todo.dueDay}]</span>` : '';
+          const prioBox = getPriorityBox(todo.priority);
+
+          return `<div style="display: flex; align-items: center; margin-bottom: 8px; cursor: pointer;" onclick="sendCommand('CMD:TOGGLE_TODO=${todo.index}')">
+            <span style="color: ${todo.completed ? 'var(--green)' : 'var(--white)'};">${checkbox}</span>
+            <span style="${textStyle} margin-left: 8px; flex: 1;">${todo.text}</span>
+            ${dateStr}
+            ${prioBox}
+          </div>`;
+        }).join('');
+      }
+
+      // Render in controls area with delete buttons
+      const controlsList = document.getElementById('todoControlsList');
+      if (todoItems.length === 0) {
+        controlsList.innerHTML = '<div style="color: var(--subtext0); font-size: 14px;">Add your first todo above!</div>';
+      } else {
+        controlsList.innerHTML = todoItems.map(todo => {
+          const bgColor = todo.completed ? 'var(--surface0)' : 'var(--base)';
+          const dateStr = (todo.dueMonth > 0 && todo.dueDay > 0) ? `[${todo.dueMonth}/${todo.dueDay}]` : '';
+          const prioEmoji = getPriorityEmoji(todo.priority);
+
+          return `<div style="display: flex; align-items: center; gap: 10px; padding: 8px; margin-bottom: 5px; background: ${bgColor}; border-radius: 4px;">
+            <input type="checkbox" ${todo.completed ? 'checked' : ''} onchange="sendCommand('CMD:TOGGLE_TODO=${todo.index}')" style="width: 18px; height: 18px;">
+            <span style="flex: 1; color: var(--text); font-size: 14px; ${todo.completed ? 'text-decoration: line-through; color: var(--subtext0);' : ''}">${todo.text}</span>
+            <span style="color: var(--subtext0); font-size: 12px;">${dateStr}</span>
+            <span style="font-size: 12px;">${prioEmoji}</span>
+            <button class="btn danger" onclick="sendCommand('CMD:DELETE_TODO=${todo.index}')" style="padding: 4px 8px; font-size: 12px;">Del</button>
+          </div>`;
+        }).join('');
+      }
+    }
+
+    function addNewTodo() {
+      const input = document.getElementById('newTodoInput');
+      const dueInput = document.getElementById('newTodoDue');
+      const prioSelect = document.getElementById('newTodoPriority');
+
+      const text = input.value.trim();
+      const due = dueInput.value.trim();
+      const priority = prioSelect.value;
+
+      if (text) {
+        // Format: text|M/D|priority
+        let cmd = 'CMD:ADD_TODO=' + text;
+        if (due || priority !== '0') {
+          cmd += '|' + (due || '0/0') + '|' + priority;
+        }
+        sendCommand(cmd);
+        input.value = '';
+        dueInput.value = '';
+        prioSelect.value = '0';
+      }
+    }
+
+    // Handle Enter key in todo input
+    document.addEventListener('DOMContentLoaded', function() {
+      const todoInput = document.getElementById('newTodoInput');
+      if (todoInput) {
+        todoInput.addEventListener('keypress', function(e) {
+          if (e.key === 'Enter') {
+            addNewTodo();
+          }
+        });
+      }
+    });
+  </script>
+</body>
+</html>
