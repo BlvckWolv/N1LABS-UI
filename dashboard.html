@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>N1LABS Dashboard</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #11111b;
+      font-family: 'Courier New', monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    /* Catppuccin Mocha colors */
+    :root {
+      --base: #1e1e2e;
+      --surface0: #313244;
+      --text: #cdd6f4;
+      --subtext0: #a6adc8;
+      --mauve: #cba6f7;
+      --green: #a6e3a1;
+      --red: #f38ba8;
+      --yellow: #f9e2af;
+      --blue: #89b4fa;
+      --pink: #f5c2e7;
+      --peach: #fab387;
+      --teal: #94e2d5;
+      --cyan: #89dceb;
+      --white: #ffffff;
+    }
+
+    .display {
+      width: 640px;
+      height: 340px;
+      background-color: var(--base);
+      border-radius: 8px;
+      padding: 10px;
+      box-shadow: 0 0 30px rgba(137, 180, 250, 0.2);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .display-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      font-size: 24px;
+      line-height: 1.2;
+    }
+
+    /* Header row */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .logo .n1 { color: var(--cyan); }
+    .logo .labs { color: var(--white); }
+
+    .date { color: var(--white); }
+
+    .time {
+      color: var(--white);
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+    .time:hover { color: var(--cyan); }
+
+    .minute-bar {
+      height: 4px;
+      background-color: var(--surface0);
+      margin-bottom: 12px;
+      position: relative;
+    }
+
+    .minute-bar-fill {
+      height: 100%;
+      background-color: var(--cyan);
+      transition: width 1s linear;
+    }
+
+    /* Dashboard rows */
+    .dashboard-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .bracket {
+      color: var(--white);
+    }
+
+    .label {
+      color: var(--white);
+    }
+
+    .value {
+      transition: color 0.3s;
+    }
+
+    .value.green { color: var(--green); }
+    .value.red { color: var(--red); }
+    .value.yellow { color: var(--yellow); }
+    .value.blue { color: var(--blue); }
+    .value.peach { color: var(--peach); }
+    .value.subtext { color: var(--subtext0); }
+    .value.cyan { color: var(--cyan); }
+
+    .status-item {
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .status-item:hover {
+      opacity: 0.8;
+    }
+
+    /* Activity graphs */
+    .graph-section {
+      margin-top: 15px;
+    }
+
+    .graph-row {
+      display: flex;
+      align-items: center;
+      margin-bottom: 2px;
+      font-size: 24px;
+    }
+
+    .graph-label {
+      color: var(--white);
+    }
+
+    .graph-char {
+      width: 14px;
+      text-align: center;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+
+    .graph-char.inactive { color: var(--surface0); }
+    .graph-char.active-wifi { color: var(--yellow); }
+    .graph-char.active-sd { color: var(--blue); }
+    .graph-char.marker { color: var(--white); }
+    .graph-char:hover {
+      transform: scale(1.2);
+      text-shadow: 0 0 5px currentColor;
+    }
+
+    .graph-count {
+      margin-left: 8px;
+    }
+    .graph-count.yellow { color: var(--yellow); }
+    .graph-count.blue { color: var(--blue); }
+
+    .graph-labels {
+      display: flex;
+      font-size: 12px;
+      color: var(--white);
+      margin-left: 56px;
+      margin-bottom: 8px;
+    }
+
+    .graph-labels span {
+      flex: 1;
+    }
+    .graph-labels span:last-child {
+      text-align: right;
+      flex: 0;
+    }
+
+    /* Uptime */
+    .uptime {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      font-size: 24px;
+    }
+
+    /* Controls panel */
+    .controls {
+      background-color: var(--base);
+      border-radius: 8px;
+      padding: 20px;
+      width: 640px;
+    }
+
+    .controls h3 {
+      color: var(--cyan);
+      margin-bottom: 15px;
+      font-size: 18px;
+    }
+
+    .control-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      background-color: var(--surface0);
+      color: var(--text);
+      border: none;
+      padding: 10px 20px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: 'Courier New', monospace;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+
+    .btn:hover {
+      background-color: var(--blue);
+      color: var(--base);
+    }
+
+    .btn.active {
+      background-color: var(--green);
+      color: var(--base);
+    }
+
+    .btn.danger {
+      background-color: var(--red);
+      color: var(--base);
+    }
+
+    .btn.warning {
+      background-color: var(--yellow);
+      color: var(--base);
+    }
+
+    .input-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .input-group label {
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    .input-group input {
+      background-color: var(--surface0);
+      color: var(--text);
+      border: 1px solid var(--blue);
+      padding: 8px;
+      border-radius: 4px;
+      width: 80px;
+      font-family: 'Courier New', monospace;
+    }
+
+    /* Status LED */
+    .led {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 8px;
+      box-shadow: 0 0 10px currentColor;
+    }
+    .led.green { background-color: var(--green); color: var(--green); }
+    .led.blue { background-color: var(--blue); color: var(--blue); }
+    .led.yellow { background-color: var(--yellow); color: var(--yellow); }
+    .led.red { background-color: var(--red); color: var(--red); }
+    .led.off { background-color: var(--surface0); box-shadow: none; }
+
+    .led-status {
+      display: flex;
+      align-items: center;
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    /* Tooltip */
+    .tooltip {
+      position: fixed;
+      background-color: var(--surface0);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      pointer-events: none;
+      z-index: 1000;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="display">
+      <div class="display-inner">
+        <!-- Header -->
+        <div class="header">
+          <div class="logo"><span class="n1">N1</span><span class="labs">LABS</span></div>
+          <div class="date" id="date">2/2</div>
+          <div class="time" id="time" onclick="toggleTimeFormat()">10:30PM</div>
+        </div>
+
+        <!-- Minute progress bar -->
+        <div class="minute-bar">
+          <div class="minute-bar-fill" id="minuteBar"></div>
+        </div>
+
+        <!-- Dashboard rows -->
+        <div class="dashboard-row">
+          <div class="status-item" onclick="toggleSD()">
+            <span class="bracket">[</span><span class="label">SD:</span>
+            <span class="value green" id="sdValue">2G/8G</span><span class="bracket">]</span>
+          </div>
+          <div class="status-item" onclick="triggerWifiSync()">
+            <span class="bracket">[</span><span class="label">WIFI:</span>
+            <span class="value green" id="wifiValue">ON</span><span class="bracket">]</span>
+          </div>
+        </div>
+
+        <div class="dashboard-row">
+          <div class="status-item" onclick="pingM4()">
+            <span class="bracket">[</span><span class="label">M4:</span>
+            <span class="value green" id="m4Value">OK</span><span class="bracket">]</span>
+          </div>
+          <div class="status-item" onclick="showTempDetails()">
+            <span class="bracket">[</span><span class="label">TEMP:</span>
+            <span class="value peach" id="tempValue">35C</span><span class="bracket">]</span>
+          </div>
+        </div>
+
+        <div class="dashboard-row">
+          <div class="status-item" onclick="showIpDetails()">
+            <span class="bracket">[</span><span class="label">IP:</span>
+            <span class="value green" id="ipValue">0.105</span><span class="bracket">]</span>
+          </div>
+          <div class="status-item" onclick="triggerLogWrite()">
+            <span class="bracket">[</span><span class="label">LOG:</span>
+            <span class="value green" id="logValue">x3</span><span class="bracket">]</span>
+          </div>
+        </div>
+
+        <!-- Activity graphs -->
+        <div class="graph-section">
+          <!-- WiFi graph -->
+          <div class="graph-row">
+            <span class="graph-label">[WS:</span>
+            <span id="wifiGraph"></span>
+            <span class="graph-label">]</span>
+            <span class="graph-count yellow" id="wifiCount">x1</span>
+          </div>
+          <div class="graph-labels">
+            <span>0</span>
+            <span style="text-align:center;">30</span>
+            <span>60m</span>
+          </div>
+
+          <!-- SD graph -->
+          <div class="graph-row">
+            <span class="graph-label">[SD:</span>
+            <span id="sdGraph"></span>
+            <span class="graph-label">]</span>
+            <span class="graph-count blue" id="sdCount">x0</span>
+          </div>
+          <div class="graph-labels">
+            <span>0</span>
+            <span style="text-align:center;">30</span>
+            <span>60m</span>
+          </div>
+        </div>
+
+        <!-- Uptime -->
+        <div class="uptime">
+          <span class="bracket">[</span><span class="label">UP:</span>
+          <span class="value cyan" id="uptime">0h01m</span><span class="bracket">]</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controls panel -->
+    <div class="controls">
+      <h3>Dashboard Controls</h3>
+
+      <div class="control-row">
+        <div class="led-status">
+          <div class="led green" id="statusLed"></div>
+          <span id="ledStatus">System Running</span>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <button class="btn" onclick="triggerWifiSync()">Sync WiFi</button>
+        <button class="btn" onclick="triggerLogWrite()">Write Log</button>
+        <button class="btn" onclick="pingM4()">Ping M4</button>
+        <button class="btn danger" onclick="resetGraphs()">Reset Graphs</button>
+      </div>
+
+      <div class="control-row">
+        <button class="btn" onclick="simulateActivity('wifi')">Add WiFi Event</button>
+        <button class="btn" onclick="simulateActivity('sd')">Add SD Event</button>
+        <button class="btn warning" onclick="simulateError()">Simulate Error</button>
+      </div>
+
+      <div class="control-row">
+        <div class="input-group">
+          <label>Temp (C):</label>
+          <input type="number" id="tempInput" value="35" min="0" max="100" onchange="updateTemp()">
+        </div>
+        <div class="input-group">
+          <label>IP Last Octet:</label>
+          <input type="number" id="ipInput" value="105" min="1" max="254" onchange="updateIP()">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tooltip" id="tooltip"></div>
+
+  <script>
+    // State
+    const state = {
+      bootTime: Date.now(),
+      wifiSyncs: 1,
+      sdWrites: 0,
+      logWrites: 3,
+      m4Ok: true,
+      sdPresent: true,
+      wifiConnected: true,
+      wifiSyncing: false,
+      temp: 35,
+      ipOctet: 105,
+      use24Hour: false,
+      wifiActivity: new Array(60).fill(0),
+      sdActivity: new Array(60).fill(0),
+      lastHour: -1
+    };
+
+    // Initialize with a WiFi sync at current minute
+    const now = new Date();
+    state.wifiActivity[now.getMinutes()] = 1;
+
+    // Graph rendering
+    function renderGraphs() {
+      const now = new Date();
+      const currentMin = now.getMinutes();
+      const graphChars = 18;
+
+      // WiFi graph
+      let wifiHtml = '';
+      let wifiTotal = 0;
+      for (let i = 0; i < graphChars; i++) {
+        const minStart = Math.floor((i * 60) / graphChars);
+        const minEnd = Math.floor(((i + 1) * 60) / graphChars) - 1;
+        const markerPos = Math.floor((currentMin * graphChars) / 60);
+
+        let hasActivity = false;
+        for (let m = minStart; m <= minEnd && m < 60; m++) {
+          if (state.wifiActivity[m] > 0) {
+            hasActivity = true;
+            wifiTotal += state.wifiActivity[m];
+          }
+        }
+
+        const isMarker = (i === markerPos);
+        let className = 'graph-char ';
+        if (hasActivity) {
+          className += 'active-wifi';
+        } else if (isMarker) {
+          className += 'marker';
+        } else {
+          className += 'inactive';
+        }
+
+        const char = hasActivity ? '#' : '-';
+        wifiHtml += `<span class="${className}" onclick="toggleGraphSlot('wifi', ${minStart})" title="Min ${minStart}-${minEnd}">${char}</span>`;
+      }
+      document.getElementById('wifiGraph').innerHTML = wifiHtml;
+      document.getElementById('wifiCount').textContent = 'x' + state.wifiSyncs;
+
+      // SD graph
+      let sdHtml = '';
+      let sdTotal = 0;
+      for (let i = 0; i < graphChars; i++) {
+        const minStart = Math.floor((i * 60) / graphChars);
+        const minEnd = Math.floor(((i + 1) * 60) / graphChars) - 1;
+        const markerPos = Math.floor((currentMin * graphChars) / 60);
+
+        let hasActivity = false;
+        for (let m = minStart; m <= minEnd && m < 60; m++) {
+          if (state.sdActivity[m] > 0) {
+            hasActivity = true;
+            sdTotal += state.sdActivity[m];
+          }
+        }
+
+        const isMarker = (i === markerPos);
+        let className = 'graph-char ';
+        if (hasActivity) {
+          className += 'active-sd';
+        } else if (isMarker) {
+          className += 'marker';
+        } else {
+          className += 'inactive';
+        }
+
+        const char = hasActivity ? '#' : '-';
+        sdHtml += `<span class="${className}" onclick="toggleGraphSlot('sd', ${minStart})" title="Min ${minStart}-${minEnd}">${char}</span>`;
+      }
+      document.getElementById('sdGraph').innerHTML = sdHtml;
+      document.getElementById('sdCount').textContent = 'x' + state.sdWrites;
+    }
+
+    function toggleGraphSlot(type, minute) {
+      if (type === 'wifi') {
+        if (state.wifiActivity[minute] > 0) {
+          state.wifiActivity[minute] = 0;
+          state.wifiSyncs = Math.max(0, state.wifiSyncs - 1);
+        } else {
+          state.wifiActivity[minute] = 1;
+          state.wifiSyncs++;
+        }
+      } else {
+        if (state.sdActivity[minute] > 0) {
+          state.sdActivity[minute] = 0;
+          state.sdWrites = Math.max(0, state.sdWrites - 1);
+        } else {
+          state.sdActivity[minute] = 1;
+          state.sdWrites++;
+        }
+      }
+      renderGraphs();
+    }
+
+    // Time display
+    function updateTime() {
+      const now = new Date();
+
+      // Date
+      document.getElementById('date').textContent = `${now.getMonth() + 1}/${now.getDate()}`;
+
+      // Time
+      let hours = now.getHours();
+      const minutes = now.getMinutes().toString().padStart(2, '0');
+      let timeStr;
+
+      if (state.use24Hour) {
+        timeStr = `${hours.toString().padStart(2, '0')}:${minutes}`;
+      } else {
+        const ampm = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12 || 12;
+        timeStr = `${hours}:${minutes}${ampm}`;
+      }
+      document.getElementById('time').textContent = timeStr;
+
+      // Minute bar
+      const seconds = now.getSeconds();
+      const progress = ((now.getMinutes() * 60 + seconds) / 3600) * 100;
+      document.getElementById('minuteBar').style.width = progress + '%';
+
+      // Check for hour change
+      if (state.lastHour !== -1 && state.lastHour !== now.getHours()) {
+        resetGraphs();
+      }
+      state.lastHour = now.getHours();
+
+      // Uptime
+      const uptimeMs = Date.now() - state.bootTime;
+      const uptimeMin = Math.floor(uptimeMs / 60000);
+      const uptimeHrs = Math.floor(uptimeMin / 60);
+      const mins = uptimeMin % 60;
+      document.getElementById('uptime').textContent = `${uptimeHrs}h${mins.toString().padStart(2, '0')}m`;
+    }
+
+    function toggleTimeFormat() {
+      state.use24Hour = !state.use24Hour;
+      updateTime();
+    }
+
+    // Status updates
+    function updateStatus() {
+      // SD
+      const sdEl = document.getElementById('sdValue');
+      if (state.sdPresent) {
+        sdEl.textContent = '2G/8G';
+        sdEl.className = 'value green';
+      } else {
+        sdEl.textContent = 'NONE';
+        sdEl.className = 'value subtext';
+      }
+
+      // WiFi
+      const wifiEl = document.getElementById('wifiValue');
+      if (state.wifiSyncing) {
+        wifiEl.textContent = 'SYNC';
+        wifiEl.className = 'value yellow';
+        setLed('yellow', 'WiFi Syncing');
+      } else if (state.wifiConnected) {
+        wifiEl.textContent = 'ON';
+        wifiEl.className = 'value green';
+      } else {
+        wifiEl.textContent = 'OFF';
+        wifiEl.className = 'value subtext';
+      }
+
+      // M4
+      const m4El = document.getElementById('m4Value');
+      if (state.m4Ok) {
+        m4El.textContent = 'OK';
+        m4El.className = 'value green';
+      } else {
+        m4El.textContent = 'ERR';
+        m4El.className = 'value red';
+      }
+
+      // Temp
+      document.getElementById('tempValue').textContent = state.temp + 'C';
+
+      // IP
+      const ipEl = document.getElementById('ipValue');
+      if (state.ipOctet > 0) {
+        ipEl.textContent = '0.' + state.ipOctet;
+        ipEl.className = 'value green';
+      } else {
+        ipEl.textContent = '-.--';
+        ipEl.className = 'value subtext';
+      }
+
+      // Log
+      const logEl = document.getElementById('logValue');
+      logEl.textContent = 'x' + state.logWrites;
+    }
+
+    function setLed(color, status) {
+      const led = document.getElementById('statusLed');
+      led.className = 'led ' + color;
+      document.getElementById('ledStatus').textContent = status;
+    }
+
+    // Actions
+    function triggerWifiSync() {
+      state.wifiSyncing = true;
+      updateStatus();
+      setLed('yellow', 'WiFi Syncing...');
+
+      setTimeout(() => {
+        state.wifiSyncing = false;
+        state.wifiSyncs++;
+        const min = new Date().getMinutes();
+        state.wifiActivity[min]++;
+        updateStatus();
+        renderGraphs();
+        setLed('green', 'System Running');
+        showNotification('WiFi sync complete!');
+      }, 2000);
+    }
+
+    function triggerLogWrite() {
+      setLed('blue', 'Writing to SD...');
+
+      setTimeout(() => {
+        state.logWrites++;
+        state.sdWrites++;
+        const min = new Date().getMinutes();
+        state.sdActivity[min]++;
+        updateStatus();
+        renderGraphs();
+        setLed('green', 'System Running');
+        showNotification('Log written to SD card');
+      }, 500);
+    }
+
+    function pingM4() {
+      state.m4Ok = true;
+      updateStatus();
+      showNotification('M4 responded OK');
+    }
+
+    function toggleSD() {
+      state.sdPresent = !state.sdPresent;
+      updateStatus();
+    }
+
+    function resetGraphs() {
+      state.wifiActivity.fill(0);
+      state.sdActivity.fill(0);
+      state.wifiSyncs = 0;
+      state.sdWrites = 0;
+      renderGraphs();
+      showNotification('Graphs reset (new hour)');
+    }
+
+    function simulateActivity(type) {
+      const min = new Date().getMinutes();
+      if (type === 'wifi') {
+        state.wifiActivity[min]++;
+        state.wifiSyncs++;
+      } else {
+        state.sdActivity[min]++;
+        state.sdWrites++;
+      }
+      renderGraphs();
+    }
+
+    function simulateError() {
+      state.m4Ok = false;
+      updateStatus();
+      setLed('red', 'M4 Error!');
+    }
+
+    function updateTemp() {
+      state.temp = parseInt(document.getElementById('tempInput').value) || 35;
+      updateStatus();
+    }
+
+    function updateIP() {
+      state.ipOctet = parseInt(document.getElementById('ipInput').value) || 0;
+      updateStatus();
+    }
+
+    function showTempDetails() {
+      showNotification(`CPU Temperature: ${state.temp}°C`);
+    }
+
+    function showIpDetails() {
+      showNotification(`Full IP: 10.0.0.${state.ipOctet}`);
+    }
+
+    function showNotification(message) {
+      const tooltip = document.getElementById('tooltip');
+      tooltip.textContent = message;
+      tooltip.style.display = 'block';
+      tooltip.style.left = '50%';
+      tooltip.style.top = '20px';
+      tooltip.style.transform = 'translateX(-50%)';
+
+      setTimeout(() => {
+        tooltip.style.display = 'none';
+      }, 2000);
+    }
+
+    // Initialize
+    function init() {
+      updateTime();
+      updateStatus();
+      renderGraphs();
+      setLed('green', 'System Running');
+
+      // Update every second
+      setInterval(() => {
+        updateTime();
+        renderGraphs();
+      }, 1000);
+
+      // Simulate temperature fluctuation
+      setInterval(() => {
+        state.temp = 30 + Math.floor(Math.random() * 20);
+        document.getElementById('tempInput').value = state.temp;
+        updateStatus();
+      }, 10000);
+    }
+
+    init();
+  </script>
+</body>
+</html>

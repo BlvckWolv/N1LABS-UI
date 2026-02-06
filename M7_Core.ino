@@ -12,6 +12,7 @@
 
 #include <mbed.h>
 #include <mbed_mktime.h>
+#include <cmath>
 #include <WiFi.h>
 #include <WiFiUdp.h>
 #include <SDMMCBlockDevice.h>
@@ -57,17 +58,21 @@ DigitalOut tft_dc(PD_5);    // GPIO-3
 #define TEAL     0x857A
 #define CYAN     0x07FF
 #define WHITE    0xFFFF
+#define MAUVE_BRIGHT 0xD4BE  // Brighter mauve for logo
+
+// N1 Logo breathing animation - Catppuccin color cycle
+const uint16_t n1Colors[] = {CYAN, TEAL, GREEN, YELLOW, PEACH, RED, MAUVE_BRIGHT, BLUE};
+const int n1ColorCount = 8;
+int n1ColorIndex = 0;
+unsigned long lastN1Update = 0;
+#define N1_CYCLE_MS 2000  // Change color every 2 seconds
 
 // SD Card
 bool sdCardPresent = false;
 uint64_t sdUsedBytes = 0;
 uint64_t sdTotalBytes = 0;
 
-// Temperature
-float cpuTemp = 0;
-
 // Time settings
-bool alwaysSync = false;
 int utcOffsetHours = -6;
 bool dstEnabled = true;
 
@@ -79,9 +84,6 @@ const int NTP_PACKET_SIZE = 48;
 byte packetBuffer[NTP_PACKET_SIZE];
 
 // State
-char currentTime[9] = "00:00AM";
-char currentDate[12] = "";
-int lastMinute = -1;
 volatile bool wifiSynced = false;
 volatile bool wifiSyncing = false;
 volatile bool wifiConnected = false;
@@ -178,11 +180,17 @@ ScreenMode currentScreen = SCREEN_DASHBOARD;
 int menuSelection = 0;  // 0=Todo, 1=Bills, 2=System, 3=Settings
 int lastMenuSelection = -1;  // For flicker-free menu updates
 bool menuScreenDrawn = false;
+bool menuAnimating = false;
 #define MENU_ITEMS 4
 const char* menuLabels[MENU_ITEMS] = {"To Do", "Bills", "System", "Settings"};
 
 // Legacy compatibility
 bool showTodoScreen = false;
+
+// USB Connection tracking
+unsigned long lastSerialCommand = 0;  // Last time we received a command from browser
+const unsigned long USB_TIMEOUT = 30000;  // 30 seconds - very generous buffer
+bool usbConnected = false;  // Current USB connection state
 
 // === SPI COMMANDS ===
 void cmd(uint8_t c) {
@@ -221,7 +229,7 @@ void fillScreen(uint16_t c) {
   fillRect(0, 0, W, H, c);
 }
 
-// Draw filled circle using midpoint algorithm
+// Draw filled circle using horizontal scanlines
 void fillCircle(int cx, int cy, int r, uint16_t c) {
   for (int y = -r; y <= r; y++) {
     int dx = (int)sqrt(r * r - y * y);
@@ -229,24 +237,36 @@ void fillCircle(int cx, int cy, int r, uint16_t c) {
   }
 }
 
-// Draw rounded rectangle with specified corner radius
+// Draw rounded rectangle - optimized to draw corners as quarter circles
 void fillRoundRect(int x, int y, int w, int h, int r, uint16_t c) {
-  // Clamp radius to half the smallest dimension
+  if (r <= 0) {
+    fillRect(x, y, w, h, c);
+    return;
+  }
+
+  // Clamp radius
   if (r > w / 2) r = w / 2;
   if (r > h / 2) r = h / 2;
 
-  // Draw main body (center rectangle)
-  fillRect(x + r, y, w - 2 * r, h, c);
+  // Draw center rectangle (full width, excluding corner rows)
+  fillRect(x, y + r, w, h - 2 * r, c);
 
-  // Draw left and right rectangles
-  fillRect(x, y + r, r, h - 2 * r, c);
-  fillRect(x + w - r, y + r, r, h - 2 * r, c);
+  // Draw top and bottom strips (between corners)
+  fillRect(x + r, y, w - 2 * r, r, c);
+  fillRect(x + r, y + h - r, w - 2 * r, r, c);
 
-  // Draw four corner circles
-  fillCircle(x + r, y + r, r, c);           // Top-left
-  fillCircle(x + w - r - 1, y + r, r, c);   // Top-right
-  fillCircle(x + r, y + h - r - 1, r, c);   // Bottom-left
-  fillCircle(x + w - r - 1, y + h - r - 1, r, c); // Bottom-right
+  // Draw four corner quarter-circles using scanlines
+  for (int dy = 0; dy < r; dy++) {
+    int dx = (int)sqrt(r * r - (r - dy) * (r - dy));
+    // Top-left corner
+    fillRect(x + r - dx, y + dy, dx, 1, c);
+    // Top-right corner
+    fillRect(x + w - r, y + dy, dx, 1, c);
+    // Bottom-left corner
+    fillRect(x + r - dx, y + h - 1 - dy, dx, 1, c);
+    // Bottom-right corner
+    fillRect(x + w - r, y + h - 1 - dy, dx, 1, c);
+  }
 }
 
 // 5x7 font
@@ -328,9 +348,6 @@ int textWidth(const char* str, int size) {
 }
 
 // === BOOT SEQUENCE ===
-int bootProgress = 0;
-char bootStatus[32] = "";
-
 // Forward declarations for variables used in boot sequence
 extern unsigned long bootMillis;
 extern time_t bootTime;
@@ -358,6 +375,8 @@ void updateActivityGraph(int slot);
 void updateSdActivityGraph(int slot);
 void checkGraphReset();
 void drawUptime();
+void drawUsbStatus();
+void updateUsbConnection();
 void startWifiSync();
 void processWifiSync();
 void setLedStatus(int r, int g, int b);
@@ -378,6 +397,10 @@ void loadTodos();
 void saveTodos();
 void drawTodoScreen();
 void drawMenuScreen();
+void drawMenuAtOffset(int yOffset);
+void drawMenuAnimated(float offset);
+void drawMenuDots();
+void animateMenuScroll(int direction);
 void drawSystemScreen();
 void sendTodosToSerial();
 void loadConfig();
@@ -401,8 +424,6 @@ char lastBootStatus[32] = "";
 int lastBootPercent = -1;
 
 void updateBootProgress(int percent, const char* status) {
-  bootProgress = percent;
-
   // Logo is "N1LABS" at size 4 = 6 chars * 6px * 4 = 144px wide
   // Bar at size 2: each char is 6*2=12px
   // [========] = 10 chars = 120px (close to logo width)
@@ -631,6 +652,7 @@ void kickWatchdog() {
 
 // === SMART BOOT RECOVERY ===
 // Check wifi_log.txt for activity within the current hour and restore graph
+// Uses M4 when available (keeps 4KB buffer off M7 stack), falls back to local
 void recoverGraphFromLog() {
   if (!sdCardPresent) return;
 
@@ -643,7 +665,43 @@ void recoverGraphFromLog() {
 
   Serial.println("[BOOT] Checking for recent activity to recover...");
 
-  // Read wifi_log.txt to find events from this hour
+  // Try M4 first - it handles the file parsing with its own memory
+  if (m4CoreOk) {
+    Serial.println("[BOOT] Using M4 for graph recovery...");
+    auto result = RPC.call("recoverG", currentYear, currentMonth, currentDay, currentHour);
+    int totalRecovered = result.as<int>();
+
+    if (totalRecovered > 0) {
+      // Fetch recovered data from M4
+      for (int i = 0; i < GRAPH_SLOTS; i++) {
+        auto wifiResult = RPC.call("getWifiA", i);
+        wifiActivity[i] = wifiResult.as<int>();
+
+        auto sdResult = RPC.call("getSdA", i);
+        sdActivity[i] = sdResult.as<int>();
+      }
+
+      auto wifiCount = RPC.call("getRecW");
+      auto sdCount = RPC.call("getRecS");
+
+      Serial.print("[BOOT] M4 recovered: ");
+      Serial.print(wifiCount.as<int>());
+      Serial.print(" WiFi events, ");
+      Serial.print(sdCount.as<int>());
+      Serial.println(" SD events");
+
+      // Update sync count and SD write count from recovered data
+      for (int i = 0; i < GRAPH_SLOTS; i++) {
+        wifiSyncCount += wifiActivity[i];
+        totalLogWrites += sdActivity[i];
+      }
+      return;
+    }
+  }
+
+  // Fallback to local recovery (uses 4KB stack buffer)
+  Serial.println("[BOOT] Using local recovery...");
+
   FILE* f = fopen("/sd/wifi_log.txt", "r");
   if (!f) {
     Serial.println("[BOOT] No wifi_log.txt found, starting fresh");
@@ -654,13 +712,10 @@ void recoverGraphFromLog() {
   int recoveredWifi = 0;
   int recoveredSd = 0;
 
-  // Read file line by line, looking for entries from current hour
   while (fgets(line, sizeof(line), f)) {
-    // Parse line format: "YYYY-MM-DD HH:MM:SS SYNC slot=X count=Y"
     int year, month, day, hour, min, sec, slot, count;
     if (sscanf(line, "%d-%d-%d %d:%d:%d SYNC slot=%d count=%d",
                &year, &month, &day, &hour, &min, &sec, &slot, &count) == 8) {
-      // Check if this entry is from the current hour
       if (year == currentYear && month == currentMonth &&
           day == currentDay && hour == currentHour) {
         if (slot >= 0 && slot < GRAPH_SLOTS) {
@@ -672,34 +727,27 @@ void recoverGraphFromLog() {
   }
   fclose(f);
 
-  // Also check syslog.txt for SD write events from this hour
+  // Check syslog.txt for SD write events (smaller buffer to reduce stack usage)
   f = fopen("/sd/syslog.txt", "r");
   if (f) {
-    // Scan backwards through file looking for log batches from this hour
-    // For simplicity, just mark current 15-min slots if we find recent batches
     fseek(f, 0, SEEK_END);
     long fileSize = ftell(f);
-
-    // Read last 4KB to check for recent entries
-    long readStart = (fileSize > 4096) ? fileSize - 4096 : 0;
+    long readStart = (fileSize > 2048) ? fileSize - 2048 : 0;
     fseek(f, readStart, SEEK_SET);
 
-    char buffer[4096];
+    char buffer[2048];  // Reduced from 4KB
     size_t bytesRead = fread(buffer, 1, sizeof(buffer) - 1, f);
     buffer[bytesRead] = '\0';
     fclose(f);
 
-    // Look for "LOG BATCH YYYY-MM-DD HH:" patterns
     char searchPattern[32];
     snprintf(searchPattern, sizeof(searchPattern), "LOG BATCH %04d-%02d-%02d %02d:",
              currentYear, currentMonth, currentDay, currentHour);
 
     char* pos = buffer;
     while ((pos = strstr(pos, searchPattern)) != NULL) {
-      // Found a log batch from this hour, extract minute
       int batchMin = 0;
       if (sscanf(pos + strlen(searchPattern), "%d:", &batchMin) == 1) {
-        // Mark SD activity at this minute slot
         if (batchMin >= 0 && batchMin < GRAPH_SLOTS) {
           sdActivity[batchMin]++;
           recoveredSd++;
@@ -710,15 +758,15 @@ void recoverGraphFromLog() {
   }
 
   if (recoveredWifi > 0 || recoveredSd > 0) {
-    Serial.print("[BOOT] Recovered graph state: ");
+    Serial.print("[BOOT] Recovered: ");
     Serial.print(recoveredWifi);
-    Serial.print(" WiFi events, ");
+    Serial.print(" WiFi, ");
     Serial.print(recoveredSd);
-    Serial.println(" SD events from this hour");
+    Serial.println(" SD events");
 
-    // Update sync count from recovered data
     for (int i = 0; i < GRAPH_SLOTS; i++) {
       wifiSyncCount += wifiActivity[i];
+      totalLogWrites += sdActivity[i];
     }
   } else {
     Serial.println("[BOOT] No activity from current hour, starting fresh");
@@ -743,14 +791,25 @@ void drawMinuteBar(int minute, int timeX, int timeW) {
   }
 }
 
-// === TEMPERATURE SENSOR (STM32H7 Internal) ===
-// Based on: https://forum.arduino.cc/t/portenta-h7-read-chip-temperature-board-voltage/1056954
+// === TEMPERATURE SENSOR ===
+// Uses M4 core for temperature reading when available, falls back to local ADC
 float cachedTemp = 35.0f;
 bool tempSensorInit = false;
 
 float readCpuTemp() {
+  // Try M4 first (non-blocking, already cached by M4's loop)
+  if (m4CoreOk) {
+    auto result = RPC.call("getTemp");
+    int temp = result.as<int>();
+    if (temp > 15 && temp < 105) {
+      cachedTemp = (float)temp;
+      return cachedTemp;
+    }
+  }
+
+  // Fallback to local ADC read
   if (!tempSensorInit) {
-    return cachedTemp;  // Sensor not initialized
+    return cachedTemp;
   }
 
   // Configure for 12-bit resolution
@@ -778,12 +837,8 @@ float readCpuTemp() {
   uint16_t ts_cal1 = *((uint16_t*)0x1FF1E820);  // 30C
   uint16_t ts_cal2 = *((uint16_t*)0x1FF1E840);  // 110C
 
-  // ADC3 defaults to 16-bit, raw value is 16-bit
-  // But we configured CFGR=0 which is 16-bit mode, so no scaling needed
-
   if (ts_cal2 > ts_cal1 && raw > 0) {
     float temp = 30.0f + 80.0f * (float)(raw - ts_cal1) / (float)(ts_cal2 - ts_cal1);
-    // Widen the acceptance range - CPU can run hot
     if (temp > 15 && temp < 105) {
       cachedTemp = temp;
     }
@@ -805,16 +860,6 @@ void formatSize(uint64_t bytes, char* buf, int bufSize) {
 }
 
 // === DASHBOARD - ASCII STYLE ===
-// Helper to draw bracketed text with fixed width for alignment
-// maxLen = max content length to pad to (for right bracket alignment)
-void drawBracketText(int x, int y, const char* content, uint16_t color, int size, int maxLen) {
-  drawText(x, y, "[", WHITE, BASE, size);
-  x += 6 * size;  // "[" = 1 char
-  drawText(x, y, content, color, BASE, size);
-  x += maxLen * 6 * size;  // Fixed width based on maxLen
-  drawText(x, y, "]", WHITE, BASE, size);
-}
-
 // Draw label:value with white label and colored value
 void drawLabelValue(int x, int y, const char* label, const char* value, uint16_t valueColor, int size, int maxLen) {
   drawText(x, y, "[", WHITE, BASE, size);
@@ -1050,7 +1095,7 @@ void drawActivityGraph() {
   // Only redraw count if changed
   if (wifiSyncCount != lastWifiSyncCount) {
     int countX = barX + (4 + graphChars + 1) * charW + 4;
-    fillRect(countX, startY, 40, 16, BASE);  // Clear count area
+    fillRect(countX, startY, 50, 16, BASE);  // Clear count area (wider for 2+ digits)
     char syncStr[8];
     snprintf(syncStr, sizeof(syncStr), "x%d", wifiSyncCount);
     drawText(countX, startY, syncStr, YELLOW, BASE, 2);
@@ -1113,10 +1158,12 @@ void checkGraphReset() {
       memset(sdActivity, 0, sizeof(sdActivity));
       wifiSyncCount = 0;  // Reset sync count for new hour
 
-      // Force full redraw
+      // Force full redraw only if on dashboard
       resetGraphDisplayState();
-      drawActivityGraph();
-      drawSdGraph();
+      if (currentScreen == SCREEN_DASHBOARD) {
+        drawActivityGraph();
+        drawSdGraph();
+      }
     }
     lastGraphHour = t->tm_hour;
   }
@@ -1285,7 +1332,7 @@ bool pingM4() {
     m4CoreOk = true;
     m4PingCount++;
 
-    // Also get the M4 write count
+    // Get M4 SD write count
     auto writeResult = RPC.call("getSdWrites");
     m4WriteCount = writeResult.as<int>();
 
@@ -1306,12 +1353,12 @@ void updateM4Status() {
   int col1 = 5;
   int maxL = 10;
 
-  // Clear the M4 value area (wider to accommodate write count)
+  // Clear the M4 value area
   int clearX = col1 + 6*2 + textWidth("M4:", 2);
   fillRect(clearX, row2Y, 80, 14, BASE);
 
   if (m4CoreOk) {
-    // Show "OK x5" format with write count
+    // Show "OK x5" format with SD write count
     char m4Str[12];
     snprintf(m4Str, sizeof(m4Str), "OK x%d", m4WriteCount);
     drawLabelValue(col1, row2Y, "M4:", m4Str, GREEN, 2, maxL);
@@ -1406,7 +1453,7 @@ void drawSdGraph() {
   // Only redraw count if changed
   if (totalWrites != lastSdWriteCount) {
     int countX = barX + (4 + graphChars + 1) * charW + 4;
-    fillRect(countX, startY, 40, 16, BASE);  // Clear count area
+    fillRect(countX, startY, 50, 16, BASE);  // Clear count area (wider for 2+ digits)
     char countStr[8];
     snprintf(countStr, sizeof(countStr), "x%d", totalWrites);
     drawText(countX, startY, countStr, BLUE, BASE, 2);
@@ -1458,6 +1505,38 @@ void updateLastSyncDisplay() {
     drawText(x, y, "[SYNC:", WHITE, BASE, 2);
     drawText(x + textWidth("[SYNC:", 2), y, "--", SUBTEXT0, BASE, 2);
     drawText(x + textWidth("[SYNC:", 2) + textWidth("--", 2), y, "]", WHITE, BASE, 2);
+  }
+}
+
+// USB status text - bottom left, only on menu screen
+// Shows [USB: *] with * in green when connected, red when not
+void drawUsbStatus() {
+  int x = 5;
+  int y = 154;
+
+  // Clear area
+  fillRect(x, y, 75, 14, BASE);
+
+  uint16_t statusColor = usbConnected ? GREEN : RED;
+
+  drawText(x, y, "[USB:", WHITE, BASE, 2);
+  int afterLabel = x + textWidth("[USB:", 2);
+  drawText(afterLabel, y, "*", statusColor, BASE, 2);
+  drawText(afterLabel + textWidth("*", 2), y, "]", WHITE, BASE, 2);
+}
+
+// Check and update USB connection state
+void updateUsbConnection() {
+  bool wasConnected = usbConnected;
+
+  // Consider connected if we received a command within the last USB_TIMEOUT ms
+  usbConnected = (lastSerialCommand > 0 && (millis() - lastSerialCommand) < USB_TIMEOUT);
+
+  // Redraw if state changed - only on menu screen
+  if (wasConnected != usbConnected) {
+    if (currentScreen == SCREEN_MENU) {
+      drawUsbStatus();
+    }
   }
 }
 
@@ -1693,10 +1772,6 @@ time_t getSoftwareTime() {
   return bootTime + elapsed;
 }
 
-void updateRTC(time_t epoch) {
-  set_time(epoch);
-}
-
 time_t getLocalTime() {
   // Use software time (millis-based) - it's synced to RTC at boot
   time_t utc = getSoftwareTime();
@@ -1735,22 +1810,6 @@ void sendNTPpacket() {
   udp.beginPacket(ntpServer, 123);
   udp.write(packetBuffer, NTP_PACKET_SIZE);
   udp.endPacket();
-}
-
-bool getNTPtime(unsigned long& epoch) {
-  udp.begin(localPort);
-  sendNTPpacket();
-  ThisThread::sleep_for(1000ms);
-  if (udp.parsePacket()) {
-    udp.read(packetBuffer, NTP_PACKET_SIZE);
-    unsigned long hi = word(packetBuffer[40], packetBuffer[41]);
-    unsigned long lo = word(packetBuffer[42], packetBuffer[43]);
-    epoch = (hi << 16 | lo) - 2208988800UL;
-    udp.stop();
-    return true;
-  }
-  udp.stop();
-  return false;
 }
 
 // Track if we're still in boot mode
@@ -1990,13 +2049,12 @@ void drawClockFace() {
 
   int y = 2;  // Top row - start near top
 
-  // Only draw static elements once
+  // Only draw static elements once (except N1 which animates)
   if (!headerDrawn) {
     // Clear header area
     fillRect(0, 0, W, 22, BASE);
 
-    // N1 in cyan, LABS in white
-    drawText(5, y, "N1", CYAN, BASE, 2);
+    // LABS in white (static)
     drawText(5 + textWidth("N1", 2), y, "LABS", WHITE, BASE, 2);
 
     // Date in middle (e.g., "2/1")
@@ -2006,6 +2064,15 @@ void drawClockFace() {
     drawText(dateX, y, dateStr, WHITE, BASE, 2);
 
     headerDrawn = true;
+    lastN1Update = 0;  // Force initial N1 draw
+  }
+
+  // N1 breathing color animation - update every 2 seconds
+  if (millis() - lastN1Update >= N1_CYCLE_MS) {
+    lastN1Update = millis();
+    uint16_t n1Color = n1Colors[n1ColorIndex];
+    drawText(5, y, "N1", n1Color, BASE, 2);
+    n1ColorIndex = (n1ColorIndex + 1) % n1ColorCount;
   }
 
   // Time on right (e.g., "10:00:30AM")
@@ -2234,6 +2301,9 @@ void loop() {
   // Process serial commands from web dashboard
   processSerialCommands();
 
+  // Update USB connection state (check every loop)
+  updateUsbConnection();
+
   // Short delay - keep responsive for WiFi state machine
   delay(10);
 }
@@ -2262,6 +2332,9 @@ void handleSerialCommand(const char* cmd) {
   // Debug: echo received command
   Serial.print("RECV:");
   Serial.println(cmd);
+
+  // Track USB connection - browser is actively communicating
+  lastSerialCommand = millis();
 
   if (strcmp(cmd, "CMD:STATUS") == 0) {
     sendStatusToSerial();
@@ -2292,8 +2365,10 @@ void handleSerialCommand(const char* cmd) {
     wifiSyncCount = 0;
     totalLogWrites = 0;  // Also reset SD write count
     resetGraphDisplayState();
-    drawActivityGraph();
-    drawSdGraph();
+    if (currentScreen == SCREEN_DASHBOARD) {
+      drawActivityGraph();
+      drawSdGraph();
+    }
     sendGraphToSerial();  // Send cleared graph data to browser
     sendStatusToSerial(); // Send updated status with reset counts (WS=x0, SDWR=x0)
     Serial.println("NOTIFY:Graphs reset");
@@ -2419,19 +2494,19 @@ void handleSerialCommand(const char* cmd) {
     lastMenuSelection = -1;
     drawMenuScreen();
     Serial.println("NOTIFY:Menu shown");
+    Serial.print("MENU_SEL:");
+    Serial.println(menuSelection);
   }
   else if (strcmp(cmd, "CMD:MENU_UP") == 0) {
-    if (currentScreen == SCREEN_MENU) {
-      menuSelection = (menuSelection - 1 + MENU_ITEMS) % MENU_ITEMS;
-      drawMenuScreen();
+    if (currentScreen == SCREEN_MENU && !menuAnimating) {
+      animateMenuScroll(-1);  // Animate up (to previous item)
       Serial.print("MENU_SEL:");
       Serial.println(menuSelection);
     }
   }
   else if (strcmp(cmd, "CMD:MENU_DOWN") == 0) {
-    if (currentScreen == SCREEN_MENU) {
-      menuSelection = (menuSelection + 1) % MENU_ITEMS;
-      drawMenuScreen();
+    if (currentScreen == SCREEN_MENU && !menuAnimating) {
+      animateMenuScroll(1);  // Animate down (to next item)
       Serial.print("MENU_SEL:");
       Serial.println(menuSelection);
     }
@@ -2843,77 +2918,123 @@ void drawTodoScreen() {
   }
 }
 
-void drawMenuScreen() {
-  int startY = 22;
-  int centerY = startY + 55;  // Center of content area
+// Draw menu items at given Y offset (for animation)
+void drawMenuAtOffset(int yOffset) {
+  int centerY = 75 + yOffset;
+  int itemSpacing = 32;
 
-  // Calculate indices for prev, current, next (with wrap)
   int prevIdx = (menuSelection - 1 + MENU_ITEMS) % MENU_ITEMS;
   int nextIdx = (menuSelection + 1) % MENU_ITEMS;
 
-  // Only do full redraw if first time or major change
-  if (!menuScreenDrawn) {
-    // Clear area below header once
-    fillRect(0, startY, W, H - startY, BASE);
-    menuScreenDrawn = true;
-    lastMenuSelection = -1;  // Force full item redraw
+  int prevY = centerY - itemSpacing;
+  int currY = centerY;
+  int nextY = centerY + itemSpacing;
+
+  // Clear all menu rows at once
+  fillRect(0, 38, W, 100, BASE);
+
+  // Draw prev item (dimmed)
+  if (prevY >= 38 && prevY < 130) {
+    int labelW = textWidth(menuLabels[prevIdx], 2);
+    int startX = (W - labelW) / 2;
+    drawText(startX, prevY, menuLabels[prevIdx], SURFACE0, BASE, 2);
   }
 
-  // Only update if selection changed
-  if (menuSelection != lastMenuSelection) {
-    // Clear previous items (selective clear to reduce flicker)
-    int prevY = centerY - 35;
-    int nextY = centerY + 35;
-
-    // Clear all three item areas
-    fillRect(0, prevY - 2, W, 20, BASE);      // Previous item area
-    fillRect(0, centerY - 8, W, 32, BASE);    // Current item area (slightly taller for rounded rect)
-    fillRect(0, nextY - 2, W, 20, BASE);      // Next item area
-
-    // Draw previous item (dimmed, centered)
-    int prevTextW = strlen(menuLabels[prevIdx]) * 12;  // Approximate width at size 2
-    int prevX = (W - prevTextW) / 2;
-    drawText(prevX, prevY, menuLabels[prevIdx], SURFACE0, BASE, 2);
-
-    // Draw current selection with rounded grey box (no ">" indicator)
-    int currTextW = strlen(menuLabels[menuSelection]) * 12;
-    int boxW = currTextW + 40;  // Padding around text
+  // Draw current item with asterisk selector and brackets: [* Text *]
+  if (currY >= 38 && currY < 130) {
+    int labelW = textWidth(menuLabels[menuSelection], 2);
+    int bracketW = 12;  // "[" or "]"
+    int asteriskW = 12; // "*"
+    int spaceW = 8;     // space between elements
+    int totalW = bracketW + asteriskW + spaceW + labelW + spaceW + asteriskW + bracketW;
+    int boxW = totalW + 24;  // Padding
     int boxH = 28;
     int boxX = (W - boxW) / 2;
-    int boxY = centerY - 6;
+    int boxY = currY - 6;
 
-    // Draw rounded rectangle background (radius 6 for nice corners)
-    fillRoundRect(boxX, boxY, boxW, boxH, 6, SURFACE0);
+    // Draw the box
+    fillRoundRect(boxX, boxY, boxW, boxH, 5, SURFACE0);
 
-    // Draw centered text inside the box
-    int textX = (W - currTextW) / 2;
-    drawText(textX, centerY, menuLabels[menuSelection], WHITE, SURFACE0, 2);
+    // Draw centered text with brackets: [* Text *]
+    int startX = (W - totalW) / 2;
+    int x = startX;
 
-    // Draw next item (dimmed, centered)
-    int nextTextW = strlen(menuLabels[nextIdx]) * 12;
-    int nextX = (W - nextTextW) / 2;
-    drawText(nextX, nextY, menuLabels[nextIdx], SURFACE0, BASE, 2);
+    drawText(x, currY, "[", WHITE, SURFACE0, 2);
+    x += bracketW;
+    drawText(x, currY, "*", TEAL, SURFACE0, 2);
+    x += asteriskW + spaceW;
+    drawText(x, currY, menuLabels[menuSelection], WHITE, SURFACE0, 2);
+    x += labelW + spaceW;
+    drawText(x, currY, "*", TEAL, SURFACE0, 2);
+    x += asteriskW;
+    drawText(x, currY, "]", WHITE, SURFACE0, 2);
+  }
 
-    // Draw circular dot indicators at bottom
-    int dotY = H - 16;
-    int dotSpacing = 16;
-    int dotsWidth = (MENU_ITEMS - 1) * dotSpacing;
-    int dotStartX = (W - dotsWidth) / 2;
+  // Draw next item (dimmed)
+  if (nextY >= 38 && nextY < 130) {
+    int labelW = textWidth(menuLabels[nextIdx], 2);
+    int startX = (W - labelW) / 2;
+    drawText(startX, nextY, menuLabels[nextIdx], SURFACE0, BASE, 2);
+  }
+}
 
-    // Clear dot area
-    fillRect(dotStartX - 8, dotY - 6, dotsWidth + 16, 14, BASE);
+// Wrapper for static draw
+void drawMenuAnimated(float offset) {
+  drawMenuAtOffset(0);
+}
 
-    for (int i = 0; i < MENU_ITEMS; i++) {
-      int dotCenterX = dotStartX + i * dotSpacing;
-      if (i == menuSelection) {
-        // Selected dot - larger, cyan circle
-        fillCircle(dotCenterX, dotY, 5, CYAN);
-      } else {
-        // Unselected dot - smaller, dim circle
-        fillCircle(dotCenterX, dotY, 3, SURFACE0);
-      }
+// Draw dot indicators separately (called once after animation)
+void drawMenuDots() {
+  int dotY = H - 14;
+  int dotSpacing = 16;
+  int dotsWidth = (MENU_ITEMS - 1) * dotSpacing;
+  int dotStartX = (W - dotsWidth) / 2;
+
+  fillRect(dotStartX - 8, dotY - 6, dotsWidth + 16, 14, BASE);
+
+  for (int i = 0; i < MENU_ITEMS; i++) {
+    int dotCenterX = dotStartX + i * dotSpacing;
+    if (i == menuSelection) {
+      fillCircle(dotCenterX, dotY, 4, TEAL);
+    } else {
+      fillCircle(dotCenterX, dotY, 3, SURFACE0);
     }
+  }
+}
 
+// Menu scroll - instant, no animation (clean and fast)
+void animateMenuScroll(int direction) {
+  menuAnimating = true;
+
+  // Update selection
+  if (direction < 0) {
+    menuSelection = (menuSelection - 1 + MENU_ITEMS) % MENU_ITEMS;
+  } else {
+    menuSelection = (menuSelection + 1) % MENU_ITEMS;
+  }
+
+  // Draw final state directly
+  drawMenuAtOffset(0);
+  drawMenuDots();
+
+  lastMenuSelection = menuSelection;
+  menuAnimating = false;
+}
+
+void drawMenuScreen() {
+  // Only do full redraw if first time
+  if (!menuScreenDrawn) {
+    fillRect(0, 22, W, H - 22, BASE);
+    menuScreenDrawn = true;
+    lastMenuSelection = -1;
+    // Draw USB status on menu screen
+    drawUsbStatus();
+  }
+
+  // Draw static menu (no animation)
+  if (menuSelection != lastMenuSelection || lastMenuSelection == -1) {
+    drawMenuAnimated(0);
+    drawMenuDots();
     lastMenuSelection = menuSelection;
   }
 }
@@ -3086,7 +3207,7 @@ void sendStatusToSerial() {
   // WiFi string - use wifiConnected for current state, not wifiSynced (which stays true after first sync)
   const char* wifiStr = wifiSyncing ? "SYNC" : (wifiConnected ? "ON" : "OFF");
 
-  // M4 string - include write count
+  // M4 string - include SD write count
   char m4Str[12];
   if (m4CoreOk) {
     snprintf(m4Str, sizeof(m4Str), "OK x%d", m4WriteCount);

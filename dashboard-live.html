@@ -39,7 +39,9 @@
       --blue: #89b4fa;
       --peach: #fab387;
       --cyan: #89dceb;
+      --teal: #94e2d5;
       --white: #ffffff;
+      --overlay0: #6c7086;
     }
 
     .connection-bar {
@@ -293,9 +295,147 @@
       display: none;
       z-index: 1000;
     }
+    /* Login overlay */
+    .login-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(17, 17, 27, 0.95);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+      backdrop-filter: blur(10px);
+    }
+
+    .login-box {
+      background: var(--base);
+      border-radius: 16px;
+      padding: 40px;
+      text-align: center;
+      border: 1px solid var(--surface0);
+      box-shadow: 0 0 40px rgba(137, 220, 235, 0.2);
+    }
+
+    .login-logo {
+      font-size: 48px;
+      margin-bottom: 30px;
+      font-family: 'Courier New', monospace;
+    }
+
+    .login-logo .n1 {
+      animation: loginGlow 2s ease-in-out infinite;
+    }
+
+    @keyframes loginGlow {
+      0%, 100% { color: #89dceb; text-shadow: 0 0 20px #89dceb; }
+      14% { color: #94e2d5; text-shadow: 0 0 20px #94e2d5; }
+      28% { color: #a6e3a1; text-shadow: 0 0 20px #a6e3a1; }
+      42% { color: #f9e2af; text-shadow: 0 0 20px #f9e2af; }
+      56% { color: #fab387; text-shadow: 0 0 20px #fab387; }
+      70% { color: #f38ba8; text-shadow: 0 0 20px #f38ba8; }
+      84% { color: #cba6f7; text-shadow: 0 0 20px #cba6f7; }
+    }
+
+    .login-logo .labs {
+      color: var(--white);
+    }
+
+    .login-input {
+      background: var(--surface0);
+      border: none;
+      border-radius: 8px;
+      padding: 12px 20px;
+      font-size: 16px;
+      color: var(--white);
+      width: 200px;
+      text-align: center;
+      margin-bottom: 20px;
+      font-family: 'Courier New', monospace;
+    }
+
+    .login-input:focus {
+      outline: 2px solid var(--teal);
+    }
+
+    .login-btn {
+      background: var(--teal);
+      border: none;
+      border-radius: 8px;
+      padding: 12px 40px;
+      font-size: 16px;
+      color: var(--base);
+      cursor: pointer;
+      font-weight: bold;
+      font-family: 'Courier New', monospace;
+      transition: all 0.2s;
+    }
+
+    .login-btn:hover {
+      background: var(--cyan);
+      transform: scale(1.05);
+    }
+
+    .login-error {
+      color: var(--red);
+      font-size: 14px;
+      margin-top: 15px;
+      height: 20px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-10px); }
+      40% { transform: translateX(10px); }
+      60% { transform: translateX(-10px); }
+      80% { transform: translateX(10px); }
+    }
+
+    /* N1 Logo breathing glow in header */
+    #n1Logo {
+      transition: all 0.5s ease-in-out;
+    }
+
+    /* USB status text - only shown on menu */
+    .usb-status {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      font-size: 20px;
+      display: none;
+    }
+
+    .usb-status .usb-indicator {
+      transition: color 0.3s ease;
+    }
+
+    .usb-status.connected .usb-indicator {
+      color: var(--green);
+    }
+
+    .usb-status.disconnected .usb-indicator {
+      color: var(--red);
+    }
   </style>
 </head>
 <body>
+  <!-- Login Overlay -->
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <div class="login-logo"><span class="n1">N1</span><span class="labs">LABS</span></div>
+      <input type="password" class="login-input" id="passwordInput" placeholder="Password" onkeypress="if(event.key==='Enter')attemptLogin()">
+      <br>
+      <button class="login-btn" onclick="attemptLogin()">UNLOCK</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
   <div class="container">
     <!-- Connection bar -->
     <div class="connection-bar">
@@ -315,7 +455,7 @@
     <div class="display">
       <div class="display-inner">
         <div class="header">
-          <div class="logo" style="cursor: pointer;" onclick="toggleTodoScreen()"><span class="n1">N1</span><span class="labs">LABS</span></div>
+          <div class="logo" style="cursor: pointer;" onclick="toggleTodoScreen()"><span class="n1" id="n1Logo">N1</span><span class="labs">LABS</span></div>
           <div class="date" id="date">--/--</div>
           <div class="time" id="time">--:--</div>
         </div>
@@ -396,25 +536,26 @@
         </div>
         </div><!-- End dashboardView -->
 
-        <!-- Menu View - Sleek Rolling Carousel -->
+        <!-- Menu View - Matches TFT exactly -->
         <div id="menuView" style="display: none; padding: 20px;">
-          <div id="menuCarousel" style="text-align: center; position: relative; height: 220px; overflow: hidden; display: flex; flex-direction: column; justify-content: center;">
-            <!-- Previous item (above) -->
-            <div class="menu-item-prev" id="menuPrev" style="opacity: 0.3; transform: scale(0.8) translateY(-10px); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); font-size: 18px; color: var(--surface0); margin-bottom: 15px;"></div>
-            <!-- Current selected item -->
-            <div class="menu-item-current" id="menuCurrent" style="background: var(--surface0); border-radius: 8px; padding: 16px 30px; margin: 0 40px; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 12px;">
-              <span style="color: var(--cyan); font-size: 24px;">></span>
-              <span id="menuCurrentText" style="color: var(--white); font-size: 24px;"></span>
+          <div id="menuCarousel" style="display: flex; flex-direction: column; align-items: center; gap: 8px; height: 180px; justify-content: center;">
+            <!-- Previous item (dimmed) -->
+            <div id="menuPrev" style="color: var(--surface0); font-size: 18px; cursor: pointer;"></div>
+            <!-- Current item with arrow and box -->
+            <div id="menuCurrentRow" style="display: flex; align-items: center; justify-content: center;">
+              <div id="menuCurrent" style="background: var(--surface0); border-radius: 8px; padding: 12px 24px; cursor: pointer;">
+                <span style="color: var(--white); font-size: 20px;">[</span><span style="color: var(--teal); font-size: 20px;">*</span><span style="color: var(--white); font-size: 20px;"> </span><span id="menuCurrentText" style="color: var(--white); font-size: 20px;"></span><span style="color: var(--white); font-size: 20px;"> </span><span style="color: var(--teal); font-size: 20px;">*</span><span style="color: var(--white); font-size: 20px;">]</span>
+              </div>
             </div>
-            <!-- Next item (below) -->
-            <div class="menu-item-next" id="menuNext" style="opacity: 0.3; transform: scale(0.8) translateY(10px); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); font-size: 18px; color: var(--surface0); margin-top: 15px;"></div>
+            <!-- Next item (dimmed) -->
+            <div id="menuNext" style="color: var(--surface0); font-size: 18px; cursor: pointer;"></div>
           </div>
           <!-- Scroll indicators -->
-          <div style="display: flex; justify-content: center; gap: 8px; margin-top: 10px;">
-            <div class="menu-dot" id="menuDot0" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.3s;"></div>
-            <div class="menu-dot" id="menuDot1" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.3s;"></div>
-            <div class="menu-dot" id="menuDot2" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.3s;"></div>
-            <div class="menu-dot" id="menuDot3" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.3s;"></div>
+          <div style="display: flex; justify-content: center; gap: 10px; margin-top: 10px;">
+            <div class="menu-dot" id="menuDot0" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.2s;"></div>
+            <div class="menu-dot" id="menuDot1" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.2s;"></div>
+            <div class="menu-dot" id="menuDot2" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.2s;"></div>
+            <div class="menu-dot" id="menuDot3" style="width: 8px; height: 8px; border-radius: 50%; background: var(--surface0); transition: all 0.2s;"></div>
           </div>
         </div>
 
@@ -510,6 +651,11 @@
           <div style="color: var(--white); font-size: 20px; margin-bottom: 10px;">[Settings]</div>
           <div style="color: var(--subtext0);">Coming soon...</div>
         </div>
+
+        <!-- USB Status Text - Only shown on menu -->
+        <div class="usb-status disconnected" id="usbStatus">
+          <span class="bracket">[</span><span class="label">USB:</span><span class="usb-indicator">*</span><span class="bracket">]</span>
+        </div>
       </div>
     </div>
 
@@ -593,7 +739,7 @@
         <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap; color: var(--text); font-size: 14px;">
           <label>
             Sync Interval:
-            <select id="syncInterval" onchange="setInterval(this.value)" style="background: var(--base); color: var(--text); border: 1px solid var(--surface0); padding: 4px; border-radius: 4px;">
+            <select id="syncInterval" onchange="setSyncInterval(this.value)" style="background: var(--base); color: var(--text); border: 1px solid var(--surface0); padding: 4px; border-radius: 4px;">
               <option value="1">1 min</option>
               <option value="5">5 min</option>
               <option value="10">10 min</option>
@@ -662,7 +808,29 @@
     let port = null;
     let reader = null;
     let writer = null;
-    let readLoop = null;
+    let statusIntervalId = null;
+    let isLoggedIn = false;
+    const DEFAULT_PASSWORD = 'admin';
+
+    // Login function
+    function attemptLogin() {
+      const password = document.getElementById('passwordInput').value;
+      if (password === DEFAULT_PASSWORD) {
+        isLoggedIn = true;
+        document.getElementById('loginOverlay').classList.add('hidden');
+        document.getElementById('passwordInput').value = '';
+        // Show menu view after login
+        showView('menu');
+      } else {
+        document.getElementById('loginError').textContent = 'Invalid password';
+        document.getElementById('passwordInput').value = '';
+        document.getElementById('passwordInput').focus();
+        // Shake animation
+        const box = document.querySelector('.login-box');
+        box.style.animation = 'shake 0.5s';
+        setTimeout(() => box.style.animation = '', 500);
+      }
+    }
 
     // Check for Web Serial API support
     if (!('serial' in navigator)) {
@@ -690,11 +858,16 @@
         document.getElementById('connectBtn').disabled = true;
         document.getElementById('disconnectBtn').disabled = false;
 
+        // Update USB status to connected (green)
+        const usbStatus = document.getElementById('usbStatus');
+        usbStatus.classList.remove('disconnected');
+        usbStatus.classList.add('connected');
+
         log('Connected to Portenta H7', 'resp');
         notify('Connected to Portenta H7');
 
         // Start reading
-        readLoop = readSerialLoop();
+        readSerialLoop();
 
         // Request initial status and config
         setTimeout(() => {
@@ -703,7 +876,7 @@
         }, 500);
 
         // Poll for status every second to match physical display
-        setInterval(() => {
+        statusIntervalId = setInterval(() => {
           if (port && port.readable) {
             sendCommand('CMD:STATUS');
           }
@@ -716,6 +889,12 @@
     }
 
     async function disconnectSerial() {
+      // Clear the status polling interval to prevent stacking on reconnect
+      if (statusIntervalId) {
+        clearInterval(statusIntervalId);
+        statusIntervalId = null;
+      }
+
       if (reader) {
         await reader.cancel();
         reader = null;
@@ -733,6 +912,11 @@
       document.getElementById('connectionText').textContent = 'Disconnected';
       document.getElementById('connectBtn').disabled = false;
       document.getElementById('disconnectBtn').disabled = true;
+
+      // Update USB status to disconnected (red)
+      const usbStatus = document.getElementById('usbStatus');
+      usbStatus.classList.remove('connected');
+      usbStatus.classList.add('disconnected');
 
       log('Disconnected', 'err');
     }
@@ -843,6 +1027,15 @@
       if (line.startsWith('TODO') || collectingTodos) {
         handleTodoLine(line);
       }
+
+      // Menu selection sync from TFT
+      if (line.startsWith('MENU_SEL:')) {
+        const sel = parseInt(line.substring(9));
+        if (!isNaN(sel) && sel >= 0 && sel < menuItems.length) {
+          menuSelection = sel;
+          updateMenuDisplay();
+        }
+      }
     }
 
     function updateDisplay(status) {
@@ -864,7 +1057,6 @@
       if (status.M4) {
         const el = document.getElementById('m4Value');
         el.textContent = status.M4;
-        // Check if starts with "OK" (could be "OK x5")
         el.className = 'value ' + (status.M4.startsWith('OK') ? 'green' : 'red');
       }
 
@@ -948,6 +1140,50 @@
         el.textContent = status.MERR;
         el.style.color = parseInt(status.MERR) > 0 ? 'var(--red)' : 'var(--green)';
       }
+
+      // Also update system view elements if system view is active
+      if (currentView === 'system') {
+        if (status.SD) {
+          const el = document.getElementById('sysSD');
+          el.textContent = status.SD;
+          el.className = 'value ' + (status.SD === 'NONE' ? 'subtext' : 'green');
+        }
+        if (status.WIFI) {
+          const el = document.getElementById('sysWiFi');
+          el.textContent = status.WIFI;
+          el.className = 'value ' + (status.WIFI === 'SYNC' ? 'yellow' : status.WIFI === 'ON' ? 'green' : 'subtext');
+        }
+        if (status.M4) {
+          const el = document.getElementById('sysM4');
+          el.textContent = status.M4;
+          el.className = 'value ' + (status.M4.startsWith('OK') ? 'green' : 'red');
+        }
+        if (status.TEMP) {
+          document.getElementById('sysTemp').textContent = status.TEMP;
+        }
+        if (status.IP) {
+          const el = document.getElementById('sysIP');
+          el.textContent = status.IP;
+          el.className = 'value ' + (status.IP === '-.--' ? 'subtext' : 'green');
+        }
+        if (status.LOG) {
+          document.getElementById('sysLog').textContent = status.LOG;
+        }
+        if (status.UP) {
+          document.getElementById('sysUptime').textContent = status.UP;
+        }
+        if (status.LSYNC) {
+          const el = document.getElementById('sysLastSync');
+          el.textContent = status.LSYNC;
+          el.className = 'value ' + (status.LSYNC === '--' ? 'subtext' : 'green');
+        }
+        if (status.WS) {
+          document.getElementById('sysWifiCount').textContent = status.WS;
+        }
+        if (status.SDWR) {
+          document.getElementById('sysSdCount').textContent = status.SDWR;
+        }
+      }
     }
 
     function renderGraph(type, graphStr) {
@@ -970,6 +1206,12 @@
       }
 
       container.innerHTML = html;
+
+      // Also update system view graphs if system view is active
+      if (currentView === 'system') {
+        const sysContainer = document.getElementById(type === 'wifi' ? 'sysWifiGraph' : 'sysSdGraph');
+        sysContainer.innerHTML = html;
+      }
     }
 
     function setLed(color) {
@@ -1019,7 +1261,7 @@
     }
 
     // Configuration functions
-    function setInterval(minutes) {
+    function setSyncInterval(minutes) {
       sendCommand('CMD:SET_INTERVAL=' + minutes);
     }
 
@@ -1092,6 +1334,7 @@
       document.getElementById('settingsView').style.display = 'none';
       document.getElementById('todoControls').style.display = 'none';
       document.getElementById('mainControls').style.display = 'none';
+      document.getElementById('usbStatus').style.display = 'none';
     }
 
     function showView(view) {
@@ -1106,6 +1349,7 @@
           break;
         case 'menu':
           document.getElementById('menuView').style.display = 'block';
+          document.getElementById('usbStatus').style.display = 'block';
           sendCommand('CMD:SHOW_MENU');
           updateMenuDisplay();
           break;
@@ -1116,10 +1360,11 @@
           sendCommand('CMD:GET_TODOS');
           break;
         case 'system':
-          // System shows the same dashboard view (with graphs, sync, uptime)
-          document.getElementById('dashboardView').style.display = 'block';
+          document.getElementById('systemView').style.display = 'block';
           document.getElementById('mainControls').style.display = 'block';
           sendCommand('CMD:SHOW_DASHBOARD');
+          // Immediately request fresh status to populate system view
+          sendCommand('CMD:STATUS');
           break;
         case 'bills':
           document.getElementById('billsView').style.display = 'block';
@@ -1133,79 +1378,62 @@
     }
 
     function toggleTodoScreen() {
-      // N1LABS click now goes to menu instead of directly to todo
-      if (currentView === 'dashboard') {
+      // N1LABS click always goes to menu (home/selection screen)
+      if (currentView !== 'menu') {
         showView('menu');
-      } else {
-        showView('dashboard');
       }
     }
+
+    let isAnimating = false;
 
     function updateMenuDisplay() {
       // Calculate prev and next indices with wrap
       const prevIdx = (menuSelection - 1 + menuItems.length) % menuItems.length;
       const nextIdx = (menuSelection + 1) % menuItems.length;
 
-      // Update prev/current/next items with smooth transitions
+      // Update prev item
       const prevEl = document.getElementById('menuPrev');
-      const currentEl = document.getElementById('menuCurrentText');
-      const nextEl = document.getElementById('menuNext');
-      const currentContainer = document.getElementById('menuCurrent');
-
-      // Animate the text change
       prevEl.textContent = menuItems[prevIdx];
-      currentEl.textContent = menuItems[menuSelection];
+      prevEl.onclick = () => { if (!isAnimating) animateMenuScroll('up'); };
+
+      // Update current item
+      document.getElementById('menuCurrentText').textContent = menuItems[menuSelection];
+      document.getElementById('menuCurrent').onclick = () => selectMenuItem(menuSelection);
+
+      // Update next item
+      const nextEl = document.getElementById('menuNext');
       nextEl.textContent = menuItems[nextIdx];
+      nextEl.onclick = () => { if (!isAnimating) animateMenuScroll('down'); };
 
       // Update dots
       for (let i = 0; i < menuItems.length; i++) {
         const dot = document.getElementById('menuDot' + i);
         if (dot) {
-          dot.style.background = i === menuSelection ? 'var(--cyan)' : 'var(--surface0)';
-          dot.style.transform = i === menuSelection ? 'scale(1.3)' : 'scale(1)';
+          dot.style.background = i === menuSelection ? 'var(--teal)' : 'var(--surface0)';
+          dot.style.transform = i === menuSelection ? 'scale(1.4)' : 'scale(1)';
         }
       }
-
-      // Click handlers
-      prevEl.onclick = () => {
-        menuSelection = prevIdx;
-        animateMenuScroll('up');
-        sendCommand('CMD:MENU_UP');
-      };
-
-      nextEl.onclick = () => {
-        menuSelection = nextIdx;
-        animateMenuScroll('down');
-        sendCommand('CMD:MENU_DOWN');
-      };
-
-      currentContainer.onclick = () => {
-        selectMenuItem(menuSelection);
-      };
     }
 
     function animateMenuScroll(direction) {
-      const prevEl = document.getElementById('menuPrev');
-      const currentEl = document.getElementById('menuCurrent');
-      const nextEl = document.getElementById('menuNext');
+      if (isAnimating) return;
+      isAnimating = true;
 
-      // Brief animation effect
+      // Update selection
       if (direction === 'up') {
-        prevEl.style.transform = 'scale(0.9) translateY(0px)';
-        currentEl.style.transform = 'scale(1.02)';
-        nextEl.style.transform = 'scale(0.7) translateY(20px)';
+        menuSelection = (menuSelection - 1 + menuItems.length) % menuItems.length;
+        sendCommand('CMD:MENU_UP');
       } else {
-        prevEl.style.transform = 'scale(0.7) translateY(-20px)';
-        currentEl.style.transform = 'scale(1.02)';
-        nextEl.style.transform = 'scale(0.9) translateY(0px)';
+        menuSelection = (menuSelection + 1) % menuItems.length;
+        sendCommand('CMD:MENU_DOWN');
       }
 
-      // Reset and update after animation
+      // Update display
+      updateMenuDisplay();
+
+      // Short debounce
       setTimeout(() => {
-        prevEl.style.transform = 'scale(0.8) translateY(-10px)';
-        currentEl.style.transform = 'scale(1)';
-        nextEl.style.transform = 'scale(0.8) translateY(10px)';
-        updateMenuDisplay();
+        isAnimating = false;
       }, 150);
     }
 
@@ -1220,51 +1448,70 @@
       }
     }
 
-    function updateSystemDisplay() {
-      // Copy system status from dashboard - exact match to physical screen
-      const sdVal = document.getElementById('sdValue').textContent;
-      const wifiVal = document.getElementById('wifiValue').textContent;
-      const m4Val = document.getElementById('m4Value').textContent;
-      const tempVal = document.getElementById('tempValue').textContent;
-      const ipVal = document.getElementById('ipValue').textContent;
-      const logVal = document.getElementById('logValue').textContent;
-      const uptimeVal = document.getElementById('uptime').textContent;
-      const syncVal = document.getElementById('lastsync').textContent;
-      const wifiCount = document.getElementById('wifiCount').textContent;
-      const sdCount = document.getElementById('sdCount').textContent;
-
-      // System status
-      document.getElementById('sysSD').textContent = sdVal;
-      document.getElementById('sysSD').className = 'value ' + (sdVal === 'NONE' ? 'subtext' : 'green');
-
-      document.getElementById('sysWiFi').textContent = wifiVal;
-      document.getElementById('sysWiFi').className = 'value ' + (wifiVal === 'OFF' ? 'subtext' : (wifiVal === 'SYNC' ? 'yellow' : 'green'));
-
-      document.getElementById('sysM4').textContent = m4Val;
-      document.getElementById('sysM4').className = 'value ' + (m4Val.startsWith('OK') ? 'green' : 'red');
-
-      document.getElementById('sysTemp').textContent = tempVal;
-
-      document.getElementById('sysIP').textContent = ipVal;
-      document.getElementById('sysIP').className = 'value ' + (ipVal === '-.--' ? 'subtext' : 'green');
-
-      document.getElementById('sysLog').textContent = logVal;
-
-      document.getElementById('sysUptime').textContent = uptimeVal;
-      document.getElementById('sysLastSync').textContent = syncVal;
-      document.getElementById('sysLastSync').className = 'value ' + (syncVal === '--' ? 'subtext' : 'green');
-
-      // Copy graphs from dashboard
-      document.getElementById('sysWifiGraph').innerHTML = document.getElementById('wifiGraph').innerHTML;
-      document.getElementById('sysSdGraph').innerHTML = document.getElementById('sdGraph').innerHTML;
-      document.getElementById('sysWifiCount').textContent = wifiCount;
-      document.getElementById('sysSdCount').textContent = sdCount;
+    // Mouse wheel support for menu scrolling
+    function initMenuWheel() {
+      const carousel = document.getElementById('menuCarousel');
+      if (carousel) {
+        carousel.addEventListener('wheel', (e) => {
+          if (currentView !== 'menu') return;
+          e.preventDefault();
+          if (e.deltaY > 0) {
+            animateMenuScroll('down');
+          } else if (e.deltaY < 0) {
+            animateMenuScroll('up');
+          }
+        }, { passive: false });
+      }
     }
+
+    // Initialize wheel listener when page loads
+    document.addEventListener('DOMContentLoaded', initMenuWheel);
+
+    // N1 Logo breathing color animation - Catppuccin theme FLEX 🔥
+    const catppuccinColors = ['#89dceb', '#94e2d5', '#a6e3a1', '#f9e2af', '#fab387', '#f38ba8', '#cba6f7', '#89b4fa'];
+    let n1ColorIndex = 0;
+    let n1Phase = 0;  // 0 to 2*PI for smooth sine wave
+
+    function animateN1Logo() {
+      const n1 = document.getElementById('n1Logo');
+      if (!n1) return;
+
+      // Smooth sine wave breathing
+      n1Phase += 0.03;
+      if (n1Phase >= Math.PI * 2) {
+        n1Phase = 0;
+        n1ColorIndex = (n1ColorIndex + 1) % catppuccinColors.length;
+      }
+
+      // Breathing: sine wave from 0.6 to 1.0
+      const breath = 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(n1Phase));
+
+      // Glow intensity peaks at full brightness
+      const glowSize = 8 + 12 * breath;
+      const glowSpread = 4 + 8 * breath;
+
+      const color = catppuccinColors[n1ColorIndex];
+      const nextColor = catppuccinColors[(n1ColorIndex + 1) % catppuccinColors.length];
+
+      // Color transition
+      const colorProgress = n1Phase / (Math.PI * 2);
+
+      n1.style.color = color;
+      n1.style.opacity = breath;
+      n1.style.textShadow = `
+        0 0 ${glowSize}px ${color},
+        0 0 ${glowSize * 2}px ${color},
+        0 0 ${glowSize * 3}px ${color}40
+      `;
+      n1.style.filter = `brightness(${0.8 + 0.4 * breath})`;
+    }
+
+    // Run animation at 60fps for buttery smooth breathing
+    setInterval(animateN1Logo, 16);
 
     // === TODO LIST ===
     let todoItems = [];
     let collectingTodos = false;
-    let inTodoView = false;
 
     function handleTodoLine(line) {
       if (line === 'TODOS:START') {
